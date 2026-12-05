@@ -3886,9 +3886,12 @@ TEST(testmapsQ1, sub002CrossingFins)
     // (WindingIsTiny, EDGE_LENGTH_EPSILON) and was dropped, so no flood could reach the leaf and the outside
     // filling made it SOLID: a phantom column t x t, 0.012 x 0.012 in the reproducer. The tiny pieces are now kept
     // as openings for the fills only (KeepTinyPortalForFill; KeepThinLeavesOpen reads them), never drawn, never
-    // linked, so what the floods, the leak test, VIS and the portal file see is what it was. 0.012 and 0.06 are
-    // narrower than a drawable face (DEFAULT_ON_EPSILON), 0.15 is drawable and was kept open before.
-    for (const double t : {0.012, 0.06, 0.15}) {
+    // linked, so what the floods, the leak test, VIS and the portal file see is what it was. 0.002 .. 0.012 are
+    // narrower than a drawable face (DEFAULT_ON_EPSILON), 0.15 is drawable and was kept open before. (Measured
+    // with 1.4556: the column read SOLID for every t from 0.002 to 0.1 and EMPTY from 0.12; no other face or
+    // leaf differs. Thicknesses 0.03..0.08 are left out because LoadTestmap's CheckBsp rejects 3-5 zero-area faces
+    // of the T-junction pass there, in the old compiler and the new one alike.)
+    for (const double t : {0.002, 0.006, 0.012, 0.15}) {
         for (const auto &extra_args : sub002_tree_modes) {
             SCOPED_TRACE(fmt::format("thickness {} {}", t, extra_args.back()));
             const auto [bsp, bspx, prt] = Sub002Compile("crossing_fins",
