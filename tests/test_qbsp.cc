@@ -3877,49 +3877,118 @@ TEST(testmapsQ1, sub002MovedFin)
 
 TEST(testmapsQ1, sub002CrossingFins)
 {
-    // two fins 0.012 thick crossing at right angles: x 0..0.012, y -64..64 and x -64..64, y 0..0.012,
-    // both z 64..160. Each is carved out of its slab, and the room's air, both fins' material and the
-    // air of each slab past the fin's ends are asserted.
+    // two fins `t` thick crossing at right angles: x 0..t, y -64..64 and x -64..64, y 0..t, both z 64..160. Each
+    // is carved out of its slab, and the room's air, both fins' material, the air of each slab past the fin's ends
+    // and the column t x t where the two slabs cross, above and below the fins, are asserted.
     //
-    // NOT claimed, and read here without being asserted: the column 0.012 x 0.012 where the two slabs
-    // cross, above and below the fins. BrushBSP carves it correctly (it reads EMPTY with -nofill); it
-    // is then filled, because every portal of a leaf thinner than 0.2 units in two directions is
-    // "tiny" to the portal code (WindingIsTiny, EDGE_LENGTH_EPSILON) and dropped, so the leaf cannot
-    // be reached from the player. That is the outside filling's rule, not the split's; see the README.
-    for (const auto &extra_args : sub002_tree_modes) {
-        SCOPED_TRACE(extra_args.back());
-        const double t = 0.012;
-        const auto [bsp, bspx, prt] = Sub002Compile("crossing_fins",
-            Sub002MapText({Sub002Box({0, -64, 64}, {t, 64, 160}), Sub002Box({-64, 0, 64}, {64, t, 160})}), extra_args);
-        const dmodelh2_t *world = &bsp.dmodels[0];
-        ASSERT_TRUE(prt.has_value());
-        Sub002ExpectFiniteVertices(bsp);
+    // NEW_990 (ERICW #4). The column is source air and BrushBSP carves it correctly (it reads EMPTY with -nofill),
+    // but every portal of a leaf thinner than 0.2 units in two directions is "tiny" to the portal code
+    // (WindingIsTiny, EDGE_LENGTH_EPSILON) and was dropped, so no flood could reach the leaf and the outside
+    // filling made it SOLID: a phantom column t x t, 0.012 x 0.012 in the reproducer. The tiny pieces are now kept
+    // as openings for the fills only (KeepTinyPortalForFill; KeepThinLeavesOpen reads them), never drawn, never
+    // linked, so what the floods, the leak test, VIS and the portal file see is what it was. 0.012 and 0.06 are
+    // narrower than a drawable face (DEFAULT_ON_EPSILON), 0.15 is drawable and was kept open before.
+    for (const double t : {0.012, 0.06, 0.15}) {
+        for (const auto &extra_args : sub002_tree_modes) {
+            SCOPED_TRACE(fmt::format("thickness {} {}", t, extra_args.back()));
+            const auto [bsp, bspx, prt] = Sub002Compile("crossing_fins",
+                Sub002MapText({Sub002Box({0, -64, 64}, {t, 64, 160}), Sub002Box({-64, 0, 64}, {64, t, 160})}),
+                extra_args);
+            const dmodelh2_t *world = &bsp.dmodels[0];
+            ASSERT_TRUE(prt.has_value());
+            Sub002ExpectFiniteVertices(bsp);
 
-        for (const qvec3d &air : Sub002RoomAirGrid()) {
-            SCOPED_TRACE(fmt::format("room air {}", air));
-            EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, air));
+            for (const qvec3d &air : Sub002RoomAirGrid()) {
+                SCOPED_TRACE(fmt::format("room air {}", air));
+                EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, air));
+            }
+            for (const qvec3d &inside : {qvec3d{t / 2, 40, 112}, qvec3d{t / 2, -40, 80}, qvec3d{40, t / 2, 112},
+                     qvec3d{-40, t / 2, 144}, qvec3d{t / 2, t / 2, 112}}) {
+                SCOPED_TRACE(fmt::format("fin material {}", inside));
+                EXPECT_EQ(CONTENTS_SOLID, Sub002Contents(bsp, 0, inside));
+            }
+            for (const qvec3d &past : {qvec3d{t / 2, 80, 112}, qvec3d{t / 2, -80, 112}, qvec3d{80, t / 2, 112},
+                     qvec3d{-80, t / 2, 112}, qvec3d{t / 2, 40, 48}, qvec3d{t / 2, -40, 176}, qvec3d{40, t / 2, 48},
+                     qvec3d{-40, t / 2, 176}}) {
+                SCOPED_TRACE(fmt::format("slab air {}", past));
+                EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, past));
+            }
+            // the column the slabs share, under the crossing and over it (and at its edges)
+            for (const qvec3d &column : {qvec3d{t / 2, t / 2, 48}, qvec3d{t / 2, t / 2, 176},
+                     qvec3d{t / 2, t / 2, 8}, qvec3d{t / 2, t / 2, 248}, qvec3d{0.1 * t, 0.9 * t, 40},
+                     qvec3d{0.9 * t, 0.1 * t, 170}}) {
+                SCOPED_TRACE(fmt::format("column {}", column));
+                EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, column));
+            }
+            EXPECT_NE(nullptr, BSP_FindFaceAtPoint(&bsp, world, {0, 40, 112}, {-1, 0, 0}));
+            EXPECT_NE(nullptr, BSP_FindFaceAtPoint(&bsp, world, {t, -40, 112}, {1, 0, 0}));
+            EXPECT_NE(nullptr, BSP_FindFaceAtPoint(&bsp, world, {40, 0, 112}, {0, -1, 0}));
+            EXPECT_NE(nullptr, BSP_FindFaceAtPoint(&bsp, world, {-40, t, 112}, {0, 1, 0}));
+            EXPECT_TRUE(BSP_FindFacesAtPoint(&bsp, world, {0, 40, 48}).empty());
         }
-        for (const qvec3d &inside : {qvec3d{t / 2, 40, 112}, qvec3d{t / 2, -40, 80}, qvec3d{40, t / 2, 112},
-                 qvec3d{-40, t / 2, 144}, qvec3d{t / 2, t / 2, 112}}) {
-            SCOPED_TRACE(fmt::format("fin material {}", inside));
-            EXPECT_EQ(CONTENTS_SOLID, Sub002Contents(bsp, 0, inside));
-        }
-        for (const qvec3d &past :
-            {qvec3d{t / 2, 80, 112}, qvec3d{t / 2, -80, 112}, qvec3d{80, t / 2, 112}, qvec3d{-80, t / 2, 112},
-                qvec3d{t / 2, 40, 48}, qvec3d{t / 2, -40, 176}, qvec3d{40, t / 2, 48}, qvec3d{-40, t / 2, 176}}) {
-            SCOPED_TRACE(fmt::format("slab air {}", past));
-            EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, past));
-        }
-        EXPECT_NE(nullptr, BSP_FindFaceAtPoint(&bsp, world, {0, 40, 112}, {-1, 0, 0}));
-        EXPECT_NE(nullptr, BSP_FindFaceAtPoint(&bsp, world, {t, -40, 112}, {1, 0, 0}));
-        EXPECT_NE(nullptr, BSP_FindFaceAtPoint(&bsp, world, {40, 0, 112}, {0, -1, 0}));
-        EXPECT_NE(nullptr, BSP_FindFaceAtPoint(&bsp, world, {-40, t, 112}, {0, 1, 0}));
-        EXPECT_TRUE(BSP_FindFacesAtPoint(&bsp, world, {0, 40, 48}).empty());
+    }
+}
 
-        // the known limit, recorded with the result so a change in it is seen
-        testing::Test::RecordProperty(
-            fmt::format("column_under_the_crossing{}", extra_args.size() > 1 ? "_forcegoodtree" : ""),
-            Sub002Contents(bsp, 0, {t / 2, t / 2, 48}) == CONTENTS_EMPTY ? "EMPTY" : "not EMPTY (source: air)");
+TEST(testmapsQ1, sub002HairlineVoid)
+{
+    // NEW_990 (ERICW #4), the control that keeps the repair honest. An air gap `t` wide between two plates, x 0..t,
+    // y -32..32, z 96..160.
+    // CLOSED on every side (caps over and under it, a brush at each end): nothing reaches it, so it is filled, as it
+    // always was. Keeping a thin leaf open needs an opening to a leaf the floods reached, and this one has none.
+    // OPEN at the top (the top cap left out): a slit of source air that the room's air reaches through a tiny
+    // portal 0.012 wide, the crossing column's case without the crossing: it reads EMPTY (it was SOLID).
+    const double t = 0.012;
+    for (const bool open_top : {false, true}) {
+        for (const auto &extra_args : sub002_tree_modes) {
+            SCOPED_TRACE(fmt::format("{} {}", open_top ? "open top" : "closed", extra_args.back()));
+            std::vector<sub002_brush_t> brushes{Sub002Box({-32, -32, 96}, {0, 32, 160}),
+                Sub002Box({t, -32, 96}, {32 + t, 32, 160}), Sub002Box({-32, -32, 80}, {32 + t, 32, 96}),
+                Sub002Box({-32, -48, 80}, {32 + t, -32, 176}), Sub002Box({-32, 32, 80}, {32 + t, 48, 176})};
+            if (!open_top) {
+                brushes.push_back(Sub002Box({-32, -32, 160}, {32 + t, 32, 176}));
+            }
+            const auto [bsp, bspx, prt] =
+                Sub002Compile("hairline_void", Sub002MapText(std::move(brushes)), extra_args);
+            ASSERT_TRUE(prt.has_value());
+            for (const qvec3d &air : Sub002RoomAirGrid()) {
+                SCOPED_TRACE(fmt::format("room air {}", air));
+                EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, air));
+            }
+            EXPECT_EQ(CONTENTS_SOLID, Sub002Contents(bsp, 0, {-16, 0, 128})); // a plate
+            for (const qvec3d &gap : {qvec3d{t / 2, 0, 128}, qvec3d{t / 2, 20, 110}, qvec3d{t / 2, -20, 150}}) {
+                SCOPED_TRACE(fmt::format("gap {}", gap));
+                EXPECT_EQ(open_top ? CONTENTS_EMPTY : CONTENTS_SOLID, Sub002Contents(bsp, 0, gap));
+            }
+        }
+    }
+}
+
+TEST(testmapsQ1, zeroThicknessBrushIsCarved)
+{
+    // NEW_990 (ERICW #5). A brush whose two opposite faces coincide (x <= 0 and x >= 0) segfaulted qbsp while it
+    // built hull 1 (ChopBrushes, exit 139, no BSP, a stale portal file) in 1.4513..1.4535 and upstream
+    // 2.0.0-alpha11; from the NEW_377 winding repairs (1.4556) it is carved: dropped from every hull with
+    // warnings ("Brush with duplicate plane", "invalid winding point", "brush bounds out of range"), no
+    // solid left in the air, no crash. A zero-thickness brush is not a wall: the editor does not write one.
+    // The air on both sides of the plane is asserted in hulls 0, 1 and 2: where the expanded brush would have been.
+    const std::vector<std::pair<std::string, sub002_xform_t>> frames{
+        {"axial", sub002_xform_t{}}, {"turned", sub002_xform_t{30.0, {40.5, -17.25, 8}}}};
+    for (const auto &[frame, xform] : frames) {
+        for (const auto &extra_args : sub002_tree_modes) {
+            SCOPED_TRACE(fmt::format("{} {}", frame, extra_args.back()));
+            const auto [bsp, bspx, prt] = Sub002Compile("zero_thickness",
+                Sub002MapText({Sub002Box({0, -64, 64}, {0, 64, 160})}, sub002_east_t::WALL, xform), extra_args);
+            ASSERT_TRUE(prt.has_value()) << "the room leaked, or no portal file was written";
+            Sub002ExpectFiniteVertices(bsp, 400.0);
+            for (const qvec3d &local : {qvec3d{0, 0, 112}, qvec3d{0.01, 0, 112}, qvec3d{-0.01, 30, 100},
+                     qvec3d{0, -60, 150}, qvec3d{8, 0, 112}, qvec3d{-8, 0, 112}, qvec3d{24, 0, 112}}) {
+                const qvec3d point = xform.point(local);
+                SCOPED_TRACE(fmt::format("point {}", point));
+                for (int hull = 0; hull <= 2; hull++) {
+                    EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, hull, point)) << "hull " << hull;
+                }
+            }
+        }
     }
 }
 
