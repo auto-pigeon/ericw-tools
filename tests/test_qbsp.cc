@@ -3885,8 +3885,9 @@ TEST(testmapsQ1, sub002CrossingFins)
     // but every portal of a leaf thinner than 0.2 units in two directions is "tiny" to the portal code
     // (WindingIsTiny, EDGE_LENGTH_EPSILON) and was dropped, so no flood could reach the leaf and the outside
     // filling made it SOLID: a phantom column t x t, 0.012 x 0.012 in the reproducer. The tiny pieces are now kept
-    // as openings for the fills only (KeepTinyPortalForFill; KeepThinLeavesOpen reads them), never drawn, never
-    // linked, so what the floods, the leak test, VIS and the portal file see is what it was. 0.002 .. 0.012 are
+    // as openings for the fills only (KeepTinyPortalForFill; KeepThinLeavesOpen reads them, for a leaf with no
+    // portal of its own), never drawn, never linked, so what the floods, the leak test, VIS and the portal file
+    // see is what it was. 0.002 .. 0.012 are
     // narrower than a drawable face (DEFAULT_ON_EPSILON), 0.15 is drawable and was kept open before. (Measured
     // with 1.4556: the column read SOLID for every t from 0.002 to 0.1 and EMPTY from 0.12; no other face or
     // leaf differs. Thicknesses 0.03..0.08 are left out because LoadTestmap's CheckBsp rejects 3-5 zero-area faces
@@ -3934,12 +3935,15 @@ TEST(testmapsQ1, sub002CrossingFins)
 
 TEST(testmapsQ1, sub002HairlineVoid)
 {
-    // NEW_990 (ERICW #4), the control that keeps the repair honest. An air gap `t` wide between two plates, x 0..t,
-    // y -32..32, z 96..160.
+    // NEW_990 (ERICW #4), the controls that keep the repair's scope honest. An air gap `t` wide between two plates,
+    // x 0..t, y -32..32, z 96..160.
     // CLOSED on every side (caps over and under it, a brush at each end): nothing reaches it, so it is filled, as it
-    // always was. Keeping a thin leaf open needs an opening to a leaf the floods reached, and this one has none.
-    // OPEN at the top (the top cap left out): a slit of source air that the room's air reaches through a tiny
-    // portal 0.012 wide, the crossing column's case without the crossing: it reads EMPTY (it was SOLID).
+    // always was.
+    // OPEN at the top (the top cap left out): a slit of source air that the room's air reaches through a tiny portal
+    // 0.012 wide. It is NOT the crossing column's case: it has portals of its own (its two big faces, against the
+    // plates), so opening it would draw those faces, and the same rule applied to every gap between near-coincident
+    // brushes turned q2_missing_faces.map's 2,080 faces into 9,800. It stays filled, as in every earlier release, and
+    // its reading is recorded without being asserted (README, Known limits).
     const double t = 0.012;
     for (const bool open_top : {false, true}) {
         for (const auto &extra_args : sub002_tree_modes) {
@@ -3958,9 +3962,15 @@ TEST(testmapsQ1, sub002HairlineVoid)
                 EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, air));
             }
             EXPECT_EQ(CONTENTS_SOLID, Sub002Contents(bsp, 0, {-16, 0, 128})); // a plate
-            for (const qvec3d &gap : {qvec3d{t / 2, 0, 128}, qvec3d{t / 2, 20, 110}, qvec3d{t / 2, -20, 150}}) {
-                SCOPED_TRACE(fmt::format("gap {}", gap));
-                EXPECT_EQ(open_top ? CONTENTS_EMPTY : CONTENTS_SOLID, Sub002Contents(bsp, 0, gap));
+            if (!open_top) {
+                for (const qvec3d &gap : {qvec3d{t / 2, 0, 128}, qvec3d{t / 2, 20, 110}, qvec3d{t / 2, -20, 150}}) {
+                    SCOPED_TRACE(fmt::format("closed gap {}", gap));
+                    EXPECT_EQ(CONTENTS_SOLID, Sub002Contents(bsp, 0, gap));
+                }
+            } else {
+                testing::Test::RecordProperty(
+                    fmt::format("open_slit_reading{}", extra_args.size() > 1 ? "_forcegoodtree" : ""),
+                    Sub002Contents(bsp, 0, {t / 2, 0, 128}) == CONTENTS_EMPTY ? "EMPTY" : "not EMPTY (source: air)");
             }
         }
     }

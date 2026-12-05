@@ -725,6 +725,11 @@ static void KeepThinLeavesOpen(tree_t &tree, bool (*seals)(const node_t *))
                 !(leafdata->min_width < EDGE_LENGTH_EPSILON)) {
                 continue;
             }
+            // an opening too narrow to draw keeps only a leaf with no linked portal (ERICW #4: the column where two
+            // fins thinner than 0.2 cross); a sliver with portals of its own has faces that would be drawn
+            if (p->narrow && leaf->portals) {
+                continue;
+            }
             bool dead_end = true;
             int side;
             for (portal_t *q = leaf->portals; q; q = q->next[!side]) {

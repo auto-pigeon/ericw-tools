@@ -273,8 +273,11 @@ reach, and the outside filling made it SOLID although no brush is in it (ERICW #
 So such a piece is kept as a fill-only opening (draw_only and fill_only): in tree.draw_only_portals, never
 linked into a node's portal list and never drawn (MakeFaces and MarkVisibleSides skip fill_only), so the floods,
 the leak test, VIS and the portal file read exactly the portals they read without it. Only KeepThinLeavesOpen
-reads it, and it keeps a leaf open only for a thin dead-end leaf that already has such an opening to a leaf
-the floods reached. A leaf with no opening to the reached air (a gap closed on every side) is still filled.
+reads it, and it keeps a leaf open only when the leaf has no linked portal at all (every one of its portals was
+dropped as tiny, so nothing of it is ever drawn) and a narrow opening leads to a leaf the floods reached. A leaf with
+no opening to the reached air (a gap closed on every side) is still filled, and so is a sliver that has portals of
+its own: a hairline crack along a wall keeps its faces undrawn, as before. Opening those would draw the faces of
+every gap between near-coincident brushes (q2_missing_faces.map: 2,080 faces became 9,800).
 
 The bound is the width of the piece: wider than PLANESIDE_EPSILON, the one tolerance that says a plane divides a
 brush at all (SplitCapIsDegenerate); a piece no wider than that is not told apart from the line it lies on.
@@ -445,7 +448,7 @@ static std::optional<buildportal_t> MakeNodePortal(
         return std::nullopt;
     }
 
-    bool draw_only = false, fill_only = false;
+    bool draw_only = false, fill_only = false, narrow = false;
     if (WindingIsTiny(*w)) {
         stats.c_tinyportals++;
         if (type != portaltype_t::TREE) {
@@ -456,6 +459,7 @@ static std::optional<buildportal_t> MakeNodePortal(
         } else if (KeepTinyPortalForFill(*w)) {
             stats.c_fillonlyportals++;
             fill_only = true;
+            narrow = true;
         } else {
             return std::nullopt;
         }
@@ -471,6 +475,7 @@ static std::optional<buildportal_t> MakeNodePortal(
     new_portal.nodes = nodedata->children;
     new_portal.draw_only = draw_only;
     new_portal.fill_only = fill_only;
+    new_portal.narrow = narrow;
     return std::move(new_portal);
 }
 
@@ -580,6 +585,7 @@ static twosided<std::list<buildportal_t>> SplitNodePortals(
                                               : twosided<node_t *>{other_node, child};
             kept.draw_only = true;
             kept.fill_only = !drawable;
+            kept.narrow = !KeepTinyPortalForFaces(kept.winding);
             out.push_back(std::move(kept));
         };
 
@@ -598,6 +604,7 @@ static twosided<std::list<buildportal_t>> SplitNodePortals(
                                               : twosided<node_t *>{other_node, child};
             kept.draw_only = true;
             kept.fill_only = true;
+            kept.narrow = !KeepTinyPortalForFaces(kept.winding);
             out.push_back(std::move(kept));
             stats.c_fillonlyportals++;
         };
@@ -713,6 +720,7 @@ void MakePortalsFromBuildportals(tree_t &tree, std::list<buildportal_t> &buildpo
             kept->winding = std::move(buildportal.winding);
             kept->nodes = buildportal.nodes;
             kept->fill_only = buildportal.fill_only;
+            kept->narrow = buildportal.narrow;
             continue;
         }
         portal_t *new_portal = tree.create_portal();

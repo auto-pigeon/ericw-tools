@@ -51,6 +51,9 @@ struct portal_t
 
     // in tree.draw_only_portals only: an opening for the fills (KeepThinLeavesOpen), never drawn
     bool fill_only = false;
+    // a fill_only winding too narrow to draw (KeepTinyPortalForFill): KeepThinLeavesOpen lets it keep only a leaf that has
+    // no linked portal at all, so a sliver with faces of its own is filled as before
+    bool narrow = false;
 
     // a piece of a folded winding lying wholly past the split it was folded across: it joins leaves that do not touch, so
     // the fills refuse it (see FoldReachesPastSplit)
@@ -71,6 +74,9 @@ struct buildportal_t
     // a draw_only winding that is not drawn either: a tiny piece SplitNodePortals folded into the other child, or one too
     // narrow to draw (KeepTinyPortalForFill), kept only as an opening for the fills (see KeepThinLeavesOpen in outside.cc)
     bool fill_only = false;
+    // a fill_only winding too narrow to draw (KeepTinyPortalForFill): KeepThinLeavesOpen lets it keep only a leaf that has
+    // no linked portal at all, so a sliver with faces of its own is filled as before
+    bool narrow = false;
     // the planes this winding was folded across although a tiny piece reached past them, each with the child that kept
     // the winding in front: a piece wholly behind one touches no leaf of that child (see FoldReachesPastSplit)
     std::vector<qplane3d> folds;
