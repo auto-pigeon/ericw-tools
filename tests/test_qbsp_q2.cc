@@ -1576,6 +1576,53 @@ TEST(testmapsQ2, curvedWallPortalSplitLine)
 }
 
 /*
+ * NEW_990 (ERICW #6). What CheckBsp reports on testmaps/q2_curved_wall_portal_split_line.map, traced to its producer.
+ * The Q2_012A comment on CompileTestmapQ2WithoutCheckBsp said 8 faces "the same with -tjunc none or mwt alike"; that
+ * does not hold for this compiler (measured below), so the claim is replaced by the measurement:
+ *   -tjunc none  no face visits a vertex twice; the only faces CheckFaceNormal rejects are slivers whose first three points
+ *                are almost collinear (whole winding reversed, area under 0.2): the portal windings the faces are
+ *                made of are that thin at the 0.00144 rad wall seam this map was reduced to
+ *   default      the same slivers, and on top of them the T-junction pass's spikes: a face that visits a vertex twice
+ *                (the pass threads a vertex into an edge it already used), whose first three points then make a corner
+ *                of the wrong sense. README, Known limits: upstream writes these too.
+ * So the producer of the faces CheckBsp reports is (1) the T-junction pass for the spikes and (2) the face-splitting
+ * of near-coincident walls for the slivers; neither is the portal split the map was reduced for.
+ */
+static size_t CountFacesVisitingAVertexTwice(const mbsp_t &bsp)
+{
+    size_t count = 0;
+    for (const mface_t &face : bsp.dfaces) {
+        const auto winding = Face_Winding(&bsp, &face);
+        bool twice = false;
+        for (size_t i = 0; i < winding.size() && !twice; i++) {
+            for (size_t j = i + 1; j < winding.size(); j++) {
+                if (winding[i] == winding[j]) {
+                    twice = true;
+                    break;
+                }
+            }
+        }
+        count += twice;
+    }
+    return count;
+}
+
+TEST(testmapsQ2, curvedWallDegenerateWindings)
+{
+    for (const char *tjunc : {"none", "mwt"}) {
+        SCOPED_TRACE(fmt::format("-tjunc {}", tjunc));
+        const mbsp_t bsp = CompileTestmapQ2WithoutCheckBsp("q2_curved_wall_portal_split_line.map", {"-tjunc", tjunc});
+        const winding_audit_t audit = AuditFaceWindings(bsp, 1e9);
+        const size_t spikes = CountFacesVisitingAVertexTwice(bsp);
+        fmt::print(stderr, "NEW990-MEASURE -tjunc {}: faces {} three_point {} reversed {} spikes {}\n", tjunc,
+            bsp.dfaces.size(), audit.three_point, audit.reversed, spikes);
+        testing::Test::RecordProperty(fmt::format("tjunc_{}_three_point", tjunc), static_cast<int>(audit.three_point));
+        testing::Test::RecordProperty(fmt::format("tjunc_{}_reversed", tjunc), static_cast<int>(audit.reversed));
+        testing::Test::RecordProperty(fmt::format("tjunc_{}_spikes", tjunc), static_cast<int>(spikes));
+    }
+}
+
+/*
  * A face whose winding is within 0.1 of `point` and wears `normal` itself (to 1e-4): BSP_FindFaceAtPoint takes any face
  * on a node plane within 0.1 that does not face away, and on a finely tessellated surface that can be a neighbouring
  * facet.
