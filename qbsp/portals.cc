@@ -262,6 +262,41 @@ static bool KeepTinyPortalForFaces(const winding_t &w)
 
 /*
 ==================
+KeepTinyPortalForFill
+
+A tiny portal that KeepTinyPortalForFaces refuses (narrower than a drawable face) is still an OPENING: air on both
+sides of a strip 0.012 wide is connected air, whatever the vertex weld would make of a face there. Dropped
+outright, it left a leaf whose every portal is tiny -- the column where two fins thinner than EDGE_LENGTH_EPSILON
+cross, or a slit between two plates that is open to the room along its length -- with nothing for any flood to
+reach, and the outside filling made it SOLID although no brush is in it (ERICW #4).
+
+So such a piece is kept as a fill-only opening (draw_only and fill_only): in tree.draw_only_portals, never
+linked into a node's portal list and never drawn (MakeFaces and MarkVisibleSides skip fill_only), so the floods,
+the leak test, VIS and the portal file read exactly the portals they read without it. Only KeepThinLeavesOpen
+reads it, and it keeps a leaf open only for a thin dead-end leaf that already has such an opening to a leaf
+the floods reached. A leaf with no opening to the reached air (a gap closed on every side) is still filled.
+
+The bound is the width of the piece: wider than PLANESIDE_EPSILON, the one tolerance that says a plane divides a
+brush at all (SplitCapIsDegenerate); a piece no wider than that is not told apart from the line it lies on.
+==================
+*/
+static bool KeepTinyPortalForFill(const winding_t &w)
+{
+    if (w.size() < 3) {
+        return false;
+    }
+    for (auto &point : w) {
+        for (size_t axis = 0; axis < 3; axis++) {
+            if (!std::isfinite(point[axis])) {
+                return false;
+            }
+        }
+    }
+    return WindingMinWidth(w) > PLANESIDE_EPSILON;
+}
+
+/*
+==================
 ClipPortalWinding
 
 winding_t::clip with `epsilon`, except where the epsilon alone decides that the whole winding lies on one
@@ -410,13 +445,20 @@ static std::optional<buildportal_t> MakeNodePortal(
         return std::nullopt;
     }
 
-    bool draw_only = false;
+    bool draw_only = false, fill_only = false;
     if (WindingIsTiny(*w)) {
         stats.c_tinyportals++;
-        if (type != portaltype_t::TREE || !KeepTinyPortalForFaces(*w)) {
+        if (type != portaltype_t::TREE) {
             return std::nullopt;
         }
-        stats.c_drawonlyportals++;
+        if (KeepTinyPortalForFaces(*w)) {
+            stats.c_drawonlyportals++;
+        } else if (KeepTinyPortalForFill(*w)) {
+            stats.c_fillonlyportals++;
+            fill_only = true;
+        } else {
+            return std::nullopt;
+        }
         draw_only = true;
     }
 
@@ -428,6 +470,7 @@ static std::optional<buildportal_t> MakeNodePortal(
     new_portal.winding = std::move(*w);
     new_portal.nodes = nodedata->children;
     new_portal.draw_only = draw_only;
+    new_portal.fill_only = fill_only;
     return std::move(new_portal);
 }
 
@@ -519,8 +562,14 @@ static twosided<std::list<buildportal_t>> SplitNodePortals(
 
         // a draw-only portal (KeepTinyPortalForFaces) is split like any other but never folded into the other
         // child: each piece that can still be drawn goes to its own side
+        // A piece that is not drawable (too narrow, KeepTinyPortalForFaces) still goes on as a fill-only opening
+        // (KeepTinyPortalForFill), and so does every piece of a portal that already is one
         auto keep_draw_only = [&](std::optional<winding_t> &piece, node_t *child, std::list<buildportal_t> &out) {
-            if (!piece || !KeepTinyPortalForFaces(*piece)) {
+            if (!piece) {
+                return;
+            }
+            const bool drawable = !p.fill_only && KeepTinyPortalForFaces(*piece);
+            if (!drawable && !KeepTinyPortalForFill(*piece)) {
                 return;
             }
             buildportal_t kept{};
@@ -530,15 +579,15 @@ static twosided<std::list<buildportal_t>> SplitNodePortals(
             kept.nodes = (side == SIDE_FRONT) ? twosided<node_t *>{child, other_node}
                                               : twosided<node_t *>{other_node, child};
             kept.draw_only = true;
-            kept.fill_only = p.fill_only;
+            kept.fill_only = !drawable;
             out.push_back(std::move(kept));
         };
 
         // a tiny piece folded into the other child below: that child's portal covers it for the faces, but the leaf
         // on the piece's own side has no opening there any more. It is kept as a fill-only opening (never drawn, never
-        // linked) when it is a winding KeepTinyPortalForFaces would keep, and only KeepThinLeavesOpen reads it
+        // linked) when it is a winding KeepTinyPortalForFill would keep, and only KeepThinLeavesOpen reads it
         auto keep_fill_only = [&](std::optional<winding_t> &piece, node_t *child, std::list<buildportal_t> &out) {
-            if (type != portaltype_t::TREE || !piece || !KeepTinyPortalForFaces(*piece)) {
+            if (type != portaltype_t::TREE || !piece || !KeepTinyPortalForFill(*piece)) {
                 return;
             }
             buildportal_t kept{};

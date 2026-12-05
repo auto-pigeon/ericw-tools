@@ -68,8 +68,8 @@ struct buildportal_t
     winding_t winding;
     // a winding the tiny-portal rule drops, kept only to draw the face it bounds (see KeepTinyPortalForFaces)
     bool draw_only = false;
-    // a draw_only winding that is not drawn either: a tiny piece SplitNodePortals folded into the other child, kept
-    // only as an opening for the fills (see KeepThinLeavesOpen in outside.cc)
+    // a draw_only winding that is not drawn either: a tiny piece SplitNodePortals folded into the other child, or one too
+    // narrow to draw (KeepTinyPortalForFill), kept only as an opening for the fills (see KeepThinLeavesOpen in outside.cc)
     bool fill_only = false;
     // the planes this winding was folded across although a tiny piece reached past them, each with the child that kept
     // the winding in front: a piece wholly behind one touches no leaf of that child (see FoldReachesPastSplit)
