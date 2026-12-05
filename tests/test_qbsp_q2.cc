@@ -1522,9 +1522,10 @@ TEST(testmapsQ2, bentWallPortalSplit)
 
 /*
  * Compile a Q2 test map the way LoadTestmap does, without LoadTestmap's CheckBsp. For the deformed shell below,
- * CheckBsp reports 8 faces whose windings are degenerate (zero or near-zero area, so the plane of their first
- * three points is meaningless) -- the same 8 before and after the portal split fix this map tests, with -tjunc
- * none or mwt alike; they are a separate matter, not what this test is about.
+ * CheckBsp reports faces whose windings are degenerate (zero or near-zero area, so the plane of their first
+ * three points is meaningless): 8 when Q2_012A was written, 9 with -tjunc none and 63 with the default pass in this
+ * compiler -- the same before and after the portal split fix this map tests; they are a separate matter, not what
+ * this test is about, and curvedWallDegenerateWindings traces them to their producer (NEW_990).
  */
 static mbsp_t CompileTestmapQ2WithoutCheckBsp(const std::filesystem::path &name, std::vector<std::string> extra_args)
 {
@@ -1577,16 +1578,22 @@ TEST(testmapsQ2, curvedWallPortalSplitLine)
 
 /*
  * NEW_990 (ERICW #6). What CheckBsp reports on testmaps/q2_curved_wall_portal_split_line.map, traced to its producer.
- * The Q2_012A comment on CompileTestmapQ2WithoutCheckBsp said 8 faces "the same with -tjunc none or mwt alike"; that
- * does not hold for this compiler (measured below), so the claim is replaced by the measurement:
- *   -tjunc none  no face visits a vertex twice; the only faces CheckFaceNormal rejects are slivers whose first three points
- *                are almost collinear (whole winding reversed, area under 0.2): the portal windings the faces are
- *                made of are that thin at the 0.00144 rad wall seam this map was reduced to
- *   default      the same slivers, and on top of them the T-junction pass's spikes: a face that visits a vertex twice
- *                (the pass threads a vertex into an edge it already used), whose first three points then make a corner
- *                of the wrong sense. README, Known limits: upstream writes these too.
- * So the producer of the faces CheckBsp reports is (1) the T-junction pass for the spikes and (2) the face-splitting
- * of near-coincident walls for the slivers; neither is the portal split the map was reduced for.
+ * The Q2_012A comment on CompileTestmapQ2WithoutCheckBsp said 8 faces, "the same with -tjunc none or mwt alike"; it
+ * does not hold for this compiler. Measured on Linux (ubuntu24 and ubuntu26-64gb, GCC 13.3, release 1.4564's tree):
+ *
+ *                      faces  three_point  reversed  faces visiting a vertex twice
+ *   -tjunc none         1774       9            3          10
+ *   -tjunc mwt (default) 1889      63           32         109
+ *
+ * so the T-junction pass is the producer of nearly all of them: it threads a vertex into an edge the face already
+ * used, the face then visits that vertex twice and its first three points turn the wrong way (README, Known limits:
+ * upstream writes these spikes too). The 9 (3 reversed) that remain with the pass off are needle triangles, 0.03 to
+ * 0.11 in area and up to 13 units long, cut from the portal windings where near-coincident walls meet at 0.00144
+ * rad; the plane of such a triangle's first three points is meaningless, which is all CheckFaceNormal measures.
+ * Neither is the portal split this map was reduced for (curvedWallPortalSplitLine: its strip is drawn either way).
+ * Nothing here is removed: the spike is the T-junction pass's, which this fork does not change, and the needles are
+ * real source geometry. The counts are float arithmetic and differ by platform (see sculptTinyNodePortalDrawn), so the
+ * assertions are the relation between the two modes and a ceiling that keeps a change visible.
  */
 static size_t CountFacesVisitingAVertexTwice(const mbsp_t &bsp)
 {
@@ -1609,17 +1616,31 @@ static size_t CountFacesVisitingAVertexTwice(const mbsp_t &bsp)
 
 TEST(testmapsQ2, curvedWallDegenerateWindings)
 {
-    for (const char *tjunc : {"none", "mwt"}) {
+    struct measured_t
+    {
+        winding_audit_t audit;
+        size_t spikes;
+    };
+    std::map<std::string, measured_t> by_mode;
+    for (const auto &[tjunc, max_reversed_area] : {std::pair<const char *, double>{"none", 0.5}, {"mwt", 2.0}}) {
         SCOPED_TRACE(fmt::format("-tjunc {}", tjunc));
         const mbsp_t bsp = CompileTestmapQ2WithoutCheckBsp("q2_curved_wall_portal_split_line.map", {"-tjunc", tjunc});
-        const winding_audit_t audit = AuditFaceWindings(bsp, 1e9);
-        const size_t spikes = CountFacesVisitingAVertexTwice(bsp);
-        fmt::print(stderr, "NEW990-MEASURE -tjunc {}: faces {} three_point {} reversed {} spikes {}\n", tjunc,
-            bsp.dfaces.size(), audit.three_point, audit.reversed, spikes);
-        testing::Test::RecordProperty(fmt::format("tjunc_{}_three_point", tjunc), static_cast<int>(audit.three_point));
-        testing::Test::RecordProperty(fmt::format("tjunc_{}_reversed", tjunc), static_cast<int>(audit.reversed));
-        testing::Test::RecordProperty(fmt::format("tjunc_{}_spikes", tjunc), static_cast<int>(spikes));
+        // every face wound the wrong way as a whole is a needle (area under the bound), never a polygon of substance
+        const measured_t m{AuditFaceWindings(bsp, max_reversed_area), CountFacesVisitingAVertexTwice(bsp)};
+        by_mode[tjunc] = m;
+        testing::Test::RecordProperty(fmt::format("tjunc_{}_three_point", tjunc), static_cast<int>(m.audit.three_point));
+        testing::Test::RecordProperty(fmt::format("tjunc_{}_reversed", tjunc), static_cast<int>(m.audit.reversed));
+        testing::Test::RecordProperty(fmt::format("tjunc_{}_spikes", tjunc), static_cast<int>(m.spikes));
     }
+    const measured_t &none = by_mode.at("none"), &mwt = by_mode.at("mwt");
+    // the pass is what multiplies them; without it only the needles remain
+    EXPECT_GT(mwt.audit.three_point, 2 * none.audit.three_point);
+    EXPECT_GT(mwt.audit.reversed, 2 * none.audit.reversed);
+    EXPECT_GT(mwt.spikes, 2 * none.spikes);
+    EXPECT_LE(none.audit.three_point, 20u);
+    EXPECT_LE(none.audit.reversed, 8u);
+    EXPECT_LE(mwt.audit.three_point, 130u);
+    EXPECT_LE(mwt.audit.reversed, 70u);
 }
 
 /*
