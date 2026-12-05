@@ -29,6 +29,16 @@ It follows upstream `main` and adds these compiler changes, which upstream has n
   1,248 in both tree modes, which write the same BSP for it); that map's clip nodes grew from 67,778 to 83,972, while
   three smaller hollow pipes got fewer.
 
+- A tiny portal too narrow to draw (under `DEFAULT_ON_EPSILON`, 0.1 units) is kept as an opening for the fills only
+  (`KeepTinyPortalForFill`, `portal_t::narrow`): never linked, never drawn, so the floods, the leak test and the faces
+  read what they did. `KeepThinLeavesOpen` lets it keep one kind of leaf, a thin one with no linked portal at all. That
+  is the column where two fins thinner than 0.2 cross: every portal of it is tiny, nothing could reach it, and the
+  outside filling made it SOLID although no brush is in it (releases up to 1.4564: a 0.012 x 0.012 column read SOLID
+  in hull 0 for every fin thickness from 0.002 to 0.1; `testmapsQ1.sub002CrossingFins`). It reads EMPTY now. The same
+  leaf shape turns up in organic maps: 10 of the 238 committed testmaps change, each by a few more hull-0 nodes and
+  leaves (0.3 to 2 percent; one map gains a face), the portal windings and the sealed/unsealed answer unchanged
+  (`sub002HairlineVoid` keeps a gap closed on every side filled). `.prt` leaf counts follow the extra leaves.
+
 - Every key/value line of an entity reaches the BSP entity lump where the `.map` wrote it, repeated keys included
   (`entdict_t` keeps each line; a lookup answers with a key's LAST occurrence, which is what a game ends up with). Games
   apply an entity's lines in order and `angle`/`angles` set one field, so `"angle" "0"`, `"angles" "0 90 0"`,
@@ -190,27 +200,35 @@ It follows upstream `main` and adds these compiler changes, which upstream has n
   dropped (`testmapsQ1.sub002SplitTolerance`). The header comments of `testmaps/q1_brushbsp_sub002_free_fin.map` and
   `q1_brushbsp_sub002_plate_seals_window.map` describe what release 1.4513 did with them; the files are kept byte for
   byte so the same input can be put to an old archive and a new one.
-- **Where two slabs thinner than 0.2 units cross, the column they share is filled.** Two fins 0.012 thick crossing at
-  right angles are both right, and so is the room; the 0.012 x 0.012 column above and below the crossing is air in the
-  map and SOLID in hull 0. BrushBSP carves it correctly (`-nofill` reads it EMPTY): every portal of a leaf that thin in
-  two directions is "tiny" to the portal code (`WindingIsTiny`, 0.2 units) and is dropped, so the leaf cannot be reached
-  and the outside filling takes it. Nothing is drawn there. `testmapsQ1.sub002CrossingFins` asserts everything around it
-  and records the column's reading without asserting it. Changing that portal rule is what makes a map with hairline
-  gaps between brushes leak, and it has not been done.
+- **A slit of air between two surfaces, open to the room only through a portal under 0.1 wide, is filled.** The crossing
+  column (two fins thinner than 0.2 units crossing) used to be filled too and is repaired: it has no portal of its own, so
+  nothing of it is ever drawn. A slit has two big faces against its walls, a thin leaf with portals of its own, and
+  opening it would draw them, as it would for every gap between near-coincident brushes (applied to those, `q2_missing_faces.map`
+  went from 2,080 faces to 9,800). `testmapsQ1.sub002HairlineVoid` asserts a gap closed on every side stays filled
+  and records the open slit's reading.
 - `-lmextents float32` follows the engine's float arithmetic, not its range limits, which no lightmap layout can satisfy:
   Yamagi Quake II 8.70's GL renderers start a face's texture-coordinate bounds at 999999 / -99999 (soft: INT_MAX /
   INT_MIN), so a face whose texture coordinates all lie past them is sized differently by its own renderers, and every
   renderer keeps the lightmap origin (`texturemins`) in a 16-bit short, which wraps once a texture coordinate passes
   +/-32767 (measured: an offset of 65536 gives origin 0). Keep texture offsets small; AUT's Quake II oracle reports such
   faces by name.
-- A brush whose two opposite faces coincide (zero thickness) makes `qbsp` crash while it builds the clip hulls (exit by
-  signal, no BSP), exactly as upstream 2.0.0-alpha11 does. The editor does not write such a brush.
+- **A brush whose two opposite faces coincide (zero thickness) is dropped from every hull**, with the warnings
+  `Brush with duplicate plane`, `brush bounds out of range` and `invalid winding point`; the room around it compiles, the
+  air on both sides of its plane reads EMPTY in hulls 0, 1 and 2, and `-leaktest` answers as without it
+  (`testmapsQ1.zeroThicknessBrushIsCarved`, axial and turned, both tree modes). Releases 1.4513 to 1.4535 (the pinned
+  1.4535 included) and upstream 2.0.0-alpha11 segfaulted instead, in hull 1's `ChopBrushes` (exit 139, no BSP, a stale
+  portal file left behind); the NEW_377 winding repairs (release 1.4556) removed that crash, which is a carve, not a
+  named refusal. The editor does not write such a brush.
 - With the default T-junction mode a drawn face can get a 0.03-unit spike (a vertex visited twice); upstream writes
   the same. On a finely tessellated patch it writes such slivers with a reversed or flat winding: 44 on
   `testmaps/q2_sculpt_tiny_node_portal.map` with release 1.4524, 45 with draw-only portals (one kept triangle 0.115 wide
   at its widest is narrower than 0.1 near its apex), and `CheckBsp` fails that map with `-tjunc none` too (5 windings
   whose first three points are collinear to its epsilon). The sculpt tests count both readings and bound them instead
   of asserting `CheckBsp`.
+  Measured on `testmaps/q2_curved_wall_portal_split_line.map` (Linux, 1,774 faces without the pass, 1,889 with it): CheckBsp's
+  three-point reading rejects 9 faces with `-tjunc none` (3 wound the wrong way as a whole, needle triangles under 0.11
+  in area from near-coincident walls) and 63 with the default (32 reversed, 109 faces that visit a vertex twice, against
+  10), so the T-junction pass is the producer of nearly all of them (`testmapsQ2.curvedWallDegenerateWindings`).
 - **A face strip narrower than 0.1 units under a tiny portal is not drawn.** `KeepTinyPortalForFaces` keeps such a
   portal for its face only when the face is wider than the T-junction pass's on-edge distance; a 0.03 or 0.07 chamfer
   and the 0.06 sides of a thin skin stay undrawn, as in every earlier release. So does the sixth point of
