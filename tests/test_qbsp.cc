@@ -4005,6 +4005,52 @@ TEST(testmapsQ1, zeroThicknessBrushIsCarved)
     }
 }
 
+TEST(testmapsQ1, sub002CrossingFinsReproducer)
+{
+    // NEW_990 (ERICW #4): the committed NEW_323F reproducer the issue names, as the compiler's own file rather than a
+    // generated one. The column both fins' slabs share is air in the map, above and below the fins.
+    const double t = 0.012;
+    for (const auto &extra_args : sub002_tree_modes) {
+        SCOPED_TRACE(extra_args.back());
+        const auto [bsp, bspx, prt] = LoadTestmapQ1("q1_brushbsp_sub002_crossing_fins.map", extra_args);
+        ASSERT_TRUE(prt.has_value());
+        for (const qvec3d &air : Sub002RoomAirGrid()) {
+            SCOPED_TRACE(fmt::format("room air {}", air));
+            EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, air));
+        }
+        for (const qvec3d &inside : {qvec3d{t / 2, 40, 112}, qvec3d{40, t / 2, 112}, qvec3d{t / 2, t / 2, 112}}) {
+            SCOPED_TRACE(fmt::format("fin material {}", inside));
+            EXPECT_EQ(CONTENTS_SOLID, Sub002Contents(bsp, 0, inside));
+        }
+        for (const qvec3d &column : {qvec3d{t / 2, t / 2, 48}, qvec3d{t / 2, t / 2, 176}}) {
+            SCOPED_TRACE(fmt::format("column {}", column));
+            EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, column));
+        }
+    }
+}
+
+TEST(testmapsQ1, zeroThicknessReproducer)
+{
+    // NEW_990 (ERICW #5): the committed NEW_323F reproducer the issue names. Releases 1.4513..1.4535 segfaulted on it in
+    // hull 1's ChopBrushes (exit 139, no BSP, a stale portal file); now the brush is dropped and the room is right.
+    for (const auto &extra_args : sub002_tree_modes) {
+        SCOPED_TRACE(extra_args.back());
+        const auto [bsp, bspx, prt] = LoadTestmapQ1("q1_brushbsp_sub002_zero_thickness.map", extra_args);
+        ASSERT_TRUE(prt.has_value()) << "the room leaked, or no portal file was written";
+        Sub002ExpectFiniteVertices(bsp);
+        for (const qvec3d &air : Sub002RoomAirGrid()) {
+            SCOPED_TRACE(fmt::format("room air {}", air));
+            EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, 0, air));
+        }
+        for (const qvec3d &point : {qvec3d{0, 0, 112}, qvec3d{0.01, 0, 112}, qvec3d{-0.01, 30, 100}, qvec3d{8, 0, 112}}) {
+            SCOPED_TRACE(fmt::format("point {}", point));
+            for (int hull = 0; hull <= 2; hull++) {
+                EXPECT_EQ(CONTENTS_EMPTY, Sub002Contents(bsp, hull, point)) << "hull " << hull;
+            }
+        }
+    }
+}
+
 TEST(testmapsQ1, sub002ObliqueSkin)
 {
     // a thin brush none of whose broad planes is axial, lying on another solid: a ramp under the

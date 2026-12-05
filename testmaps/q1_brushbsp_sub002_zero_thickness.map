@@ -1,0 +1,75 @@
+// Game: Quake
+// Format: Standard
+// FIXED by NEW_990 (ERICW #5), kept as the reproducer the issue names (NEW_323F zero-fin.map, byte for byte below this
+// header). A sealed room with one brush whose two opposite faces coincide (x <= 0 and x >= 0, zero thickness). qbsp
+// 1.4513 to 1.4535 and upstream 2.0.0-alpha11 segfaulted in hull 1 (ChopBrushes, exit 139, no BSP, a stale portal file);
+// from 1.4556 the brush is dropped from every hull with warnings, the room is right, and -leaktest answers as without it.
+// testmapsQ1.zeroThicknessReproducer asserts it. See "Known limits" in the README.
+{
+"classname" "worldspawn"
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_floor 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_floor 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_floor 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_floor 0 0 0 1 1
+( 0 64 0 ) ( 0 0 0 ) ( -64 0 0 ) chk_floor 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_floor 0 0 0 1 1
+}
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_ceil 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_ceil 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_ceil 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_ceil 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_ceil 0 0 0 1 1
+( 0 -64 256 ) ( 0 0 256 ) ( -64 0 256 ) chk_ceil 0 0 0 1 1
+}
+{
+( -256 -64 0 ) ( -256 0 0 ) ( -256 0 -64 ) chk_wall 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_wall 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_wall 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_wall 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_wall 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_wall 0 0 0 1 1
+}
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_wall 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_wall 0 0 0 1 1
+( 64 -256 0 ) ( 0 -256 0 ) ( 0 -256 -64 ) chk_wall 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_wall 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_wall 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_wall 0 0 0 1 1
+}
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_wall 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_wall 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_wall 0 0 0 1 1
+( -64 256 0 ) ( 0 256 0 ) ( 0 256 -64 ) chk_wall 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_wall 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_wall 0 0 0 1 1
+}
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_wall 0 0 0 1 1
+( 256 64 0 ) ( 256 0 0 ) ( 256 0 -64 ) chk_wall 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_wall 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_wall 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_wall 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_wall 0 0 0 1 1
+}
+{
+( 0 -64 0 ) ( 0 0 0 ) ( 0 0 -64 ) chk_fin 0 0 0 1 1
+( 0 64 0 ) ( 0 0 0 ) ( 0 0 -64 ) chk_fin 0 0 0 1 1
+( 64 64 0 ) ( 0 64 0 ) ( 0 64 -64 ) chk_fin 0 0 0 1 1
+( -64 -64 0 ) ( 0 -64 0 ) ( 0 -64 -64 ) chk_fin 0 0 0 1 1
+( 0 64 160 ) ( 0 0 160 ) ( -64 0 160 ) chk_fin 0 0 0 1 1
+( 0 -64 64 ) ( 0 0 64 ) ( -64 0 64 ) chk_fin 0 0 0 1 1
+}
+}
+{
+"classname" "info_player_start"
+"origin" "-200 -200 40"
+}
+{
+"classname" "light"
+"origin" "-200 -200 200"
+"light" "300"
+}

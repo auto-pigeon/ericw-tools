@@ -1,0 +1,84 @@
+// Game: Quake
+// Format: Standard
+// FIXED by NEW_990 (ERICW #4), kept as the reproducer the issue names (NEW_323F crossing-fins-t0.012.map, byte for byte
+// below this header). A sealed room with two fins 0.012 units thick crossing at right angles: x 0..0.012, y -64..64 and
+// x -64..64, y 0..0.012, both z 64..160. The 0.012 x 0.012 column the two slabs share, above and below the fins, is air
+// in the map. Releases up to 1.4564 read it SOLID in hull 0 (BrushBSP carves it, -nofill reads it EMPTY; every portal of a
+// leaf that thin in two directions is tiny, so no flood reached it and the outside filling took it); it reads EMPTY now.
+// testmapsQ1.sub002CrossingFinsReproducer asserts it, testmapsQ1.sub002CrossingFins does the same on generated maps.
+{
+"classname" "worldspawn"
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_floor 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_floor 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_floor 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_floor 0 0 0 1 1
+( 0 64 0 ) ( 0 0 0 ) ( -64 0 0 ) chk_floor 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_floor 0 0 0 1 1
+}
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_ceil 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_ceil 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_ceil 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_ceil 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_ceil 0 0 0 1 1
+( 0 -64 256 ) ( 0 0 256 ) ( -64 0 256 ) chk_ceil 0 0 0 1 1
+}
+{
+( -256 -64 0 ) ( -256 0 0 ) ( -256 0 -64 ) chk_wall 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_wall 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_wall 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_wall 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_wall 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_wall 0 0 0 1 1
+}
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_wall 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_wall 0 0 0 1 1
+( 64 -256 0 ) ( 0 -256 0 ) ( 0 -256 -64 ) chk_wall 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_wall 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_wall 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_wall 0 0 0 1 1
+}
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_wall 0 0 0 1 1
+( -272 64 0 ) ( -272 0 0 ) ( -272 0 -64 ) chk_wall 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_wall 0 0 0 1 1
+( -64 256 0 ) ( 0 256 0 ) ( 0 256 -64 ) chk_wall 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_wall 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_wall 0 0 0 1 1
+}
+{
+( 272 -64 0 ) ( 272 0 0 ) ( 272 0 -64 ) chk_wall 0 0 0 1 1
+( 256 64 0 ) ( 256 0 0 ) ( 256 0 -64 ) chk_wall 0 0 0 1 1
+( 64 272 0 ) ( 0 272 0 ) ( 0 272 -64 ) chk_wall 0 0 0 1 1
+( -64 -272 0 ) ( 0 -272 0 ) ( 0 -272 -64 ) chk_wall 0 0 0 1 1
+( 0 64 272 ) ( 0 0 272 ) ( -64 0 272 ) chk_wall 0 0 0 1 1
+( 0 -64 -16 ) ( 0 0 -16 ) ( -64 0 -16 ) chk_wall 0 0 0 1 1
+}
+{
+( 0.012 -64 0 ) ( 0.012 0 0 ) ( 0.012 0 -64 ) chk_fin 0 0 0 1 1
+( 0 64 0 ) ( 0 0 0 ) ( 0 0 -64 ) chk_fin 0 0 0 1 1
+( 64 64 0 ) ( 0 64 0 ) ( 0 64 -64 ) chk_fin 0 0 0 1 1
+( -64 -64 0 ) ( 0 -64 0 ) ( 0 -64 -64 ) chk_fin 0 0 0 1 1
+( 0 64 160 ) ( 0 0 160 ) ( -64 0 160 ) chk_fin 0 0 0 1 1
+( 0 -64 64 ) ( 0 0 64 ) ( -64 0 64 ) chk_fin 0 0 0 1 1
+}
+{
+( 64 -64 0 ) ( 64 0 0 ) ( 64 0 -64 ) chk_fin2 0 0 0 1 1
+( -64 64 0 ) ( -64 0 0 ) ( -64 0 -64 ) chk_fin2 0 0 0 1 1
+( 64 0.012 0 ) ( 0 0.012 0 ) ( 0 0.012 -64 ) chk_fin2 0 0 0 1 1
+( -64 0 0 ) ( 0 0 0 ) ( 0 0 -64 ) chk_fin2 0 0 0 1 1
+( 0 64 160 ) ( 0 0 160 ) ( -64 0 160 ) chk_fin2 0 0 0 1 1
+( 0 -64 64 ) ( 0 0 64 ) ( -64 0 64 ) chk_fin2 0 0 0 1 1
+}
+}
+{
+"classname" "info_player_start"
+"origin" "-200 -200 40"
+}
+{
+"classname" "light"
+"origin" "-200 -200 200"
+"light" "300"
+}
