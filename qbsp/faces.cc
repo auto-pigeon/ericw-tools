@@ -32,6 +32,8 @@
 
 #include <algorithm>
 #include <list>
+#include <unordered_set>
+#include <vector>
 
 struct makefaces_stats_t : logging::stat_tracker_t
 {
@@ -378,8 +380,30 @@ void MakeMarkFaces(node_t *node)
 // FixupDetailFence
 //===========================================================================
 
+// A set of faces that is iterated in the order the faces were first inserted.
+//
+// The fixup below used `std::set<face_t *>`, which iterates in the order of the faces' heap ADDRESSES. Those differ
+// from one run of the same qbsp to the next (ASLR, allocator state), so the marksurfaces lump was written in a
+// different order on every run (ERICW #15). The insertion order here comes from walking the tree, which does not
+// depend on addresses.
+struct ordered_face_set_t
+{
+    std::vector<face_t *> faces;
+    std::unordered_set<face_t *> seen;
+
+    bool insert(face_t *face)
+    {
+        if (!seen.insert(face).second)
+            return false;
+        faces.push_back(face);
+        return true;
+    }
+
+    bool empty() const { return faces.empty(); }
+};
+
 // gathers markfaces from the node and descendants, if they're in detail fence leafs
-static void FixupDetailFence_FindDetailFenceFaces(std::set<face_t *> *dest, node_t *node)
+static void FixupDetailFence_FindDetailFenceFaces(ordered_face_set_t *dest, node_t *node)
 {
     // descend to leafs
     if (nodedata_t *nodedata = node->get_nodedata()) {
@@ -442,10 +466,10 @@ static node_t *FixupMarkFaces_ProcessCluster_FindStorageLeaf(node_t *node)
 }
 
 // returns an invalid aabb if given an empty set
-static const aabb3d BoundFaces(const std::set<face_t *> &marfaces_to_add)
+static const aabb3d BoundFaces(const ordered_face_set_t &marfaces_to_add)
 {
     aabb3d result;
-    for (const face_t *face : marfaces_to_add) {
+    for (const face_t *face : marfaces_to_add.faces) {
         for (const qvec3d &pt : face->w) {
             result += pt;
         }
@@ -460,21 +484,25 @@ static void AddBoundsToNode(node_t *start, const aabb3d &bounds_to_add)
     }
 }
 
-static void FixupMarkFaces_AddFacesToLeaf(node_t *node, const std::set<face_t *> &marfaces_to_add)
+static void FixupMarkFaces_AddFacesToLeaf(node_t *node, const ordered_face_set_t &marfaces_to_add)
 {
     Q_assert(!marfaces_to_add.empty());
     Q_assert(FixupMarkFaces_IsUsableLeaf(node));
     auto *leafdata = node->get_leafdata();
 
-    // ensure this leaf's marksurfaces list contains everything in marfaces_to_add
-    auto current_markfaces = std::set<face_t *>(leafdata->markfaces.begin(), leafdata->markfaces.end());
+    // ensure this leaf's marksurfaces list contains everything in marfaces_to_add: the leaf's own faces first, in
+    // the order they already have, then the propagated ones in the order they were found. No face is listed twice.
+    ordered_face_set_t current_markfaces;
 
-    for (face_t *f : marfaces_to_add) {
+    for (face_t *f : leafdata->markfaces) {
         current_markfaces.insert(f);
     }
 
-    auto new_markfaces = std::vector<face_t *>(current_markfaces.begin(), current_markfaces.end());
-    leafdata->markfaces = new_markfaces;
+    for (face_t *f : marfaces_to_add.faces) {
+        current_markfaces.insert(f);
+    }
+
+    leafdata->markfaces = std::move(current_markfaces.faces);
 
     // expand the bounds of `node` (plus all ancestors) to encompass `markfaces_to_add`, to prevent frustum culling
     // of the storage leaf when the markfaces_to_add are in view (fixes q1_detail_fence2.map test case).
@@ -498,8 +526,8 @@ static void FixupMarkFaces_ProcessCluster(node_t *node)
 
     logging::print("fixing up cluster at {}\n", node->bounds.centroid());
 
-    // gather all marksurfaces of func_detail_fence containing leafs in the cluster into a std::set
-    std::set<face_t *> marfaces_to_propagate;
+    // gather all marksurfaces of func_detail_fence containing leafs in the cluster into an ordered set
+    ordered_face_set_t marfaces_to_propagate;
     FixupDetailFence_FindDetailFenceFaces(&marfaces_to_propagate, node);
     if (marfaces_to_propagate.empty()) {
         // early exit if there are no markfaces to propagate (FixupMarkFaces_AddFacesToLeaf requires at least some work)
