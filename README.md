@@ -180,6 +180,21 @@ It follows upstream `main` and adds these compiler changes, which upstream has n
   points gets the same PVS as before. `testmapsQ1.visFanPortalOver64Points` (`testmaps/q1_vis_fan_97_point_portal.map`:
   two stacked 96-wedge half-annuli, four 97-point portals, checked against straight sight lines through the room's
   air), `vis.portalPointLimit` (326 read, 327 refused by name).
+- **One input and one `qbsp` give one `.bsp`, `func_detail_fence` maps included** (ERICW #15). A fence's faces are copied
+  into a neighbouring leaf that can be seen through it, so that a leaf with no faces of its own still draws them. That
+  pass rebuilt the leaf's marksurfaces through a `std::set<face_t *>`, which lists faces by heap address; the address
+  differs from one run to the next, so the marksurfaces lump of `q1_detail_fence`, `q1_detail_fence2`,
+  `q1_detail_fence2_onlyents`, `q1_hull1_content_types`, `q1_tjunc_matrix` and `qbspfeatures` came out in a different
+  order on every run (six processes, six digests; no other lump, the same face set in every leaf). The leaf now keeps
+  the faces it already had, in their order, and the fence's faces follow in the order the tree walk finds them. The face
+  set of every leaf is the one it was, so what is drawn, lit and seen is the same; only the order inside a leaf's
+  marksurfaces changes, once, for those six maps. Measured on independent processes: the same six maps and three
+  fence-free controls, eight runs each, one digest each; also with `-bsp2`, `-2psb` and `-forcegoodtree`.
+  `testmapsQ1.marksurfacesOrderIsStableDetailFence`, `marksurfacesOrderIsStableManyFences`,
+  `marksurfacesOrderIsStableOtherFormatsAndTrees` and `marksurfacesOrderIsStableControl` compile each map several times
+  in one process, with live allocations between the compiles that move the faces' addresses, and compare leaves and
+  marksurfaces. To see it from outside: `for i in 1 2 3 4; do qbsp -noverbose -nopercent testmaps/q1_detail_fence.map
+  /tmp/f$i.bsp; done; sha256sum /tmp/f?.bsp` prints one digest (several, on release 1.4556 and on this tree before the change).
 
 #### Known limits
 
