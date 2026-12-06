@@ -15,6 +15,7 @@
 #include <testmaps.hh>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <fstream>
 #include <functional>
@@ -23,6 +24,7 @@
 #include <stdexcept>
 #include <tuple>
 #include <map>
+#include <memory>
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include "test_main.hh"
@@ -1634,6 +1636,98 @@ TEST(testmapsQ1, detailFence3)
 
     EXPECT_EQ(qvec3f(-120, -312, -72), node->mins);
     EXPECT_EQ(qvec3f(232, 104, 344), node->maxs);
+}
+
+// ERICW #15 (NEW_1013): the marksurfaces lump was written in a different order on every run of the same qbsp, on the
+// six maps with a func_detail_fence in them. The fence fixup used a `std::set<face_t *>`, which iterates in the order of
+// the faces' addresses; the faces' addresses change from run to run. The leaf's face SET was always the same, so this
+// asserts the sequence: every compile of one map, with the heap in a different state each time, writes the same
+// leaves and the same marksurfaces, byte for byte.
+namespace
+{
+struct marksurfaces_snapshot_t
+{
+    std::vector<uint32_t> leaffaces;
+    std::vector<std::array<int64_t, 3>> leafs; // contents, firstmarksurface, nummarksurfaces
+    size_t faces = 0;
+    bool any_leaf_lists_a_face_twice = false;
+};
+
+marksurfaces_snapshot_t CompileAndSnapshotMarksurfaces(const char *map, const std::vector<std::string> &args)
+{
+    const auto [bsp, bspx, prt] = LoadTestmapQ1(map, args);
+    marksurfaces_snapshot_t result;
+    result.leaffaces.assign(bsp.dleaffaces.begin(), bsp.dleaffaces.end());
+    result.faces = bsp.dfaces.size();
+    for (const auto &leaf : bsp.dleafs) {
+        result.leafs.push_back({leaf.contents, leaf.firstmarksurface, leaf.nummarksurfaces});
+        std::vector<uint32_t> own(result.leaffaces.begin() + leaf.firstmarksurface,
+            result.leaffaces.begin() + leaf.firstmarksurface + leaf.nummarksurfaces);
+        std::ranges::sort(own);
+        if (std::ranges::adjacent_find(own) != own.end())
+            result.any_leaf_lists_a_face_twice = true;
+    }
+    return result;
+}
+
+void ExpectMarksurfacesStableAcrossCompiles(const char *map, const std::vector<std::string> &args = {})
+{
+    std::string trace = map;
+    for (const auto &arg : args)
+        trace += " " + arg;
+    SCOPED_TRACE(trace);
+
+    // Live allocations kept between the compiles move where the next compile's faces land. Without them a second
+    // compile in one process can reuse the first one's addresses and look stable by accident.
+    std::vector<std::unique_ptr<char[]>> ballast;
+
+    const auto first = CompileAndSnapshotMarksurfaces(map, args);
+    EXPECT_FALSE(first.leaffaces.empty());
+    EXPECT_FALSE(first.any_leaf_lists_a_face_twice);
+
+    for (size_t round = 1; round <= 3; ++round) {
+        for (size_t i = 0; i < 97 * round; ++i) {
+            ballast.push_back(std::make_unique<char[]>(16 + (i * 37 * round) % 1500));
+        }
+
+        const auto again = CompileAndSnapshotMarksurfaces(map, args);
+        EXPECT_EQ(first.faces, again.faces) << "round " << round;
+        EXPECT_EQ(first.leafs, again.leafs) << "round " << round;
+        EXPECT_EQ(first.leaffaces, again.leaffaces) << "round " << round;
+        EXPECT_FALSE(again.any_leaf_lists_a_face_twice) << "round " << round;
+    }
+}
+} // namespace
+
+TEST(testmapsQ1, marksurfacesOrderIsStableDetailFence)
+{
+    ExpectMarksurfacesStableAcrossCompiles("q1_detail_fence.map");
+    ExpectMarksurfacesStableAcrossCompiles("q1_detail_fence2.map");
+    ExpectMarksurfacesStableAcrossCompiles("q1_detail_fence2_onlyents.map");
+}
+
+TEST(testmapsQ1, marksurfacesOrderIsStableManyFences)
+{
+    // the other three of the six maps of ERICW #15: several fences, several clusters
+    ExpectMarksurfacesStableAcrossCompiles("q1_hull1_content_types.map");
+    ExpectMarksurfacesStableAcrossCompiles("q1_tjunc_matrix.map");
+    ExpectMarksurfacesStableAcrossCompiles("qbspfeatures.map");
+}
+
+TEST(testmapsQ1, marksurfacesOrderIsStableOtherFormatsAndTrees)
+{
+    // the order does not depend on the BSP format written or on the tree builder
+    ExpectMarksurfacesStableAcrossCompiles("q1_detail_fence.map", {"-bsp2"});
+    ExpectMarksurfacesStableAcrossCompiles("q1_detail_fence.map", {"-2psb"});
+    ExpectMarksurfacesStableAcrossCompiles("q1_detail_fence2.map", {"-forcegoodtree"});
+    ExpectMarksurfacesStableAcrossCompiles("q1_tjunc_matrix.map", {"-forcegoodtree"});
+}
+
+TEST(testmapsQ1, marksurfacesOrderIsStableControl)
+{
+    // maps with no func_detail_fence were always stable; they must stay so
+    ExpectMarksurfacesStableAcrossCompiles("q1_bmodel_liquid.map");
+    ExpectMarksurfacesStableAcrossCompiles("q1_brushbsp_sub002_crossing_fins.map");
 }
 
 TEST(testmapsQ1, detailFenceWithoutExtendedContents)
