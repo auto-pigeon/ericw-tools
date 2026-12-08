@@ -4099,6 +4099,64 @@ TEST(testmapsQ1, zeroThicknessBrushIsCarved)
     }
 }
 
+TEST(testmapsQ1, zeroThicknessBrushIsRefusedByName)
+{
+    // NEW_1036 (ERICW #5). A brush that has no volume is refused where the map is read: one warning that names the
+    // brush's line and says why, instead of the winding warnings it produced further on ("invalid winding point",
+    // "brush bounds out of range"), and it is written to no hull and not to the -wrbrushes list. A brush with any
+    // thickness above the plane tolerance is not refused and stays material.
+    auto compile = [](double thickness, const sub002_xform_t &xform, const std::vector<std::string> &extra_args) {
+        const auto paths = Sub002Paths("zero_thickness_refused");
+        std::ofstream(paths.map) << Sub002MapText(
+            {Sub002Box({0, -64, 64}, {thickness, 64, 160})}, sub002_east_t::WALL, xform);
+        auto args = extra_args;
+        args.push_back("-wrbrushes");
+        auto result = LoadTestmap(paths.map, paths.bsp, args);
+        std::ifstream log(std::filesystem::path(paths.map).replace_extension(".log"));
+        EXPECT_TRUE(log.good()) << "qbsp wrote no log beside the map";
+        return std::make_pair(
+            std::move(result), std::string((std::istreambuf_iterator<char>(log)), std::istreambuf_iterator<char>()));
+    };
+    auto count = [](const std::string &log, const std::string &needle) {
+        int n = 0;
+        for (size_t at = log.find(needle); at != std::string::npos; at = log.find(needle, at + 1)) {
+            n++;
+        }
+        return n;
+    };
+    const std::vector<std::pair<std::string, sub002_xform_t>> frames{
+        {"axial", sub002_xform_t{}}, {"turned", sub002_xform_t{30.0, {40.5, -17.25, 8}}}};
+    for (const auto &[frame, xform] : frames) {
+        for (const auto &extra_args : sub002_tree_modes) {
+            for (const double thickness : {0.0, 0.002, 1.0}) {
+                SCOPED_TRACE(fmt::format("{} {} thickness {}", frame, extra_args.back(), thickness));
+                const auto [result, log] = compile(thickness, xform, extra_args);
+                const auto &[bsp, bspx, prt] = result;
+                ASSERT_TRUE(prt.has_value()) << "the room leaked, or no portal file was written";
+                const bool refused = thickness == 0.0;
+
+                EXPECT_EQ(refused ? 1 : 0, count(log, "brush refused: it has no volume"));
+                if (refused) {
+                    // 5 header lines, then the room's six brushes of 8 lines: the seventh brush's first face is line 55
+                    EXPECT_NE(std::string::npos, log.find("[line 55]: brush refused: it has no volume"));
+                }
+                EXPECT_EQ(0, count(log, "invalid winding point"));
+                EXPECT_EQ(0, count(log, "brush bounds out of range"));
+
+                const bspxbrushes lump = deserialize<bspxbrushes>(bspx.at("BRUSHLIST"));
+                ASSERT_EQ(1, lump.models.size());
+                EXPECT_EQ(refused ? 6 : 7, lump.models[0].brushes.size());
+
+                const qvec3d middle = xform.point({thickness / 2, 0, 112});
+                for (int hull = 0; hull <= 2; hull++) {
+                    EXPECT_EQ(refused ? CONTENTS_EMPTY : CONTENTS_SOLID, Sub002Contents(bsp, hull, middle))
+                        << "hull " << hull;
+                }
+            }
+        }
+    }
+}
+
 TEST(testmapsQ1, sub002CrossingFinsReproducer)
 {
     // NEW_990 (ERICW #4): the committed NEW_323F reproducer the issue names, as the compiler's own file rather than a
