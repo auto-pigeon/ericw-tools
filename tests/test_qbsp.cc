@@ -4074,9 +4074,9 @@ TEST(testmapsQ1, zeroThicknessBrushIsCarved)
 {
     // NEW_990 (ERICW #5). A brush whose two opposite faces coincide (x <= 0 and x >= 0) segfaulted qbsp while it
     // built hull 1 (ChopBrushes, exit 139, no BSP, a stale portal file) in 1.4513..1.4535 and upstream
-    // 2.0.0-alpha11; from the NEW_377 winding repairs (1.4556) it is carved: dropped from every hull with
-    // warnings ("Brush with duplicate plane", "invalid winding point", "brush bounds out of range"), no
-    // solid left in the air, no crash. A zero-thickness brush is not a wall: the editor does not write one.
+    // 2.0.0-alpha11; from the NEW_377 winding repairs (1.4556) it is dropped from every hull: no solid left
+    // in the air, no crash. Since NEW_1036 it is refused by name where the map is read
+    // (zeroThicknessBrushIsRefusedByName). A zero-thickness brush is not a wall: the editor does not write one.
     // The air on both sides of the plane is asserted in hulls 0, 1 and 2: where the expanded brush would have been.
     const std::vector<std::pair<std::string, sub002_xform_t>> frames{
         {"axial", sub002_xform_t{}}, {"turned", sub002_xform_t{30.0, {40.5, -17.25, 8}}}};

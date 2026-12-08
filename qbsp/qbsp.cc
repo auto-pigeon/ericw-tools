@@ -1392,6 +1392,10 @@ static bspxbrushes_permodel BSPX_Brushes_AddModel(int modelnum, const std::vecto
     bspxbrushes_permodel permodel{.ver = 1, .modelnum = modelnum};
 
     for (auto &b : brushes) {
+        if (b->no_volume) {
+            continue;
+        }
+
         bspxbrushes_perbrush &perbrush = permodel.brushes.emplace_back();
 
         perbrush.bounds = b->bounds;

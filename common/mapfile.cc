@@ -1010,7 +1010,13 @@ void brush_t::parse_brush_face(parser_t &parser, texcoord_style_t base_format)
 
     /* Check for duplicate planes */
     for (auto &check : faces) {
-        if (qv::epsilonEqual(check.plane, side.plane) || qv::epsilonEqual(-check.plane, side.plane)) {
+        const bool opposite = qv::epsilonEqual(-check.plane, side.plane);
+
+        if (opposite && !opposite_face) {
+            opposite_face = parser.location;
+        }
+
+        if (opposite || qv::epsilonEqual(check.plane, side.plane)) {
             logging::print("{}: Brush with duplicate plane\n", parser.location);
             return;
         }

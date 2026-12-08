@@ -349,6 +349,11 @@ inline void CalculateBrushBounds(mapbrush_t &ob)
         }
     }
 
+    // a refused brush has already been reported for what it is; its unclosed windings say nothing more
+    if (ob.no_volume) {
+        return;
+    }
+
     for (size_t i = 0; i < 3; i++) {
         if (ob.bounds.mins()[i] <= -qbsp_options.worldextent.value() ||
             ob.bounds.maxs()[i] >= qbsp_options.worldextent.value()) {
@@ -1553,6 +1558,16 @@ static mapbrush_t ParseBrush(const mapfile::brush_t &in, mapentity_t &entity, te
     mapbrush_t brush;
 
     brush.line = in.location;
+
+    // one plane seen from both sides bounds a slab of no thickness. The parser drops the second face, which would
+    // leave the brush open on that side; refuse it here, by name, before anything builds windings or a clipping hull
+    // from it (ERICW #5). Its faces are still read, so the planes and textures the BSP lists are as before.
+    if (in.opposite_face) {
+        brush.no_volume = true;
+        logging::print("WARNING: {}: brush refused: it has no volume (the face at {} lies on the plane of another of "
+                       "its faces, facing the opposite way); it is not part of any hull\n",
+            in.location, *in.opposite_face);
+    }
 
     bool is_hint = false;
 

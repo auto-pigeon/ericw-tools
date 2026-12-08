@@ -101,6 +101,8 @@ public:
     mapentity_t *func_areaportal = nullptr;
     bool is_hint = false; // whether we are a hint brush or not (at least one side is "hint" or SURF_HINT)
     int32_t chop_index = 0; // chopping order; higher numbers chop lower numbers
+    // two of its faces are one plane seen from both sides: refused when the map is read, compiled into no hull
+    bool no_volume = false;
 
     std::tuple<int32_t, std::optional<size_t>> sort_key() const;
 };

@@ -185,6 +185,9 @@ struct brush_t
     parser_source_location location;
     texcoord_style_t base_format;
     std::vector<brush_side_t> faces;
+    // set when a face was written on the plane of an earlier one, facing the opposite way: the brush has no volume.
+    // That face is dropped like any other duplicate, so `faces` alone no longer shows it.
+    std::optional<parser_source_location> opposite_face;
 
     void parse_brush_face(parser_t &parser, texcoord_style_t base_format);
 

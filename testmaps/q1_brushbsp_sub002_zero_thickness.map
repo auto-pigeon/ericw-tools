@@ -3,7 +3,8 @@
 // FIXED by NEW_990 (ERICW #5), kept as the reproducer the issue names (NEW_323F zero-fin.map, byte for byte below this
 // header). A sealed room with one brush whose two opposite faces coincide (x <= 0 and x >= 0, zero thickness). qbsp
 // 1.4513 to 1.4535 and upstream 2.0.0-alpha11 segfaulted in hull 1 (ChopBrushes, exit 139, no BSP, a stale portal file);
-// from 1.4556 the brush is dropped from every hull with warnings, the room is right, and -leaktest answers as without it.
+// from 1.4556 the brush is dropped from every hull (since NEW_1036 with one "brush refused: it has no volume" warning),
+// the room is right, and -leaktest answers as without it.
 // testmapsQ1.zeroThicknessReproducer asserts it. See "Known limits" in the README.
 {
 "classname" "worldspawn"
