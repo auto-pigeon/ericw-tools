@@ -195,6 +195,15 @@ It follows upstream `main` and adds these compiler changes, which upstream has n
   in one process, with live allocations between the compiles that move the faces' addresses, and compare leaves and
   marksurfaces. To see it from outside: `for i in 1 2 3 4; do qbsp -noverbose -nopercent testmaps/q1_detail_fence.map
   /tmp/f$i.bsp; done; sha256sum /tmp/f?.bsp` prints one digest (several, on release 1.4556 and on this tree before the change).
+- **A brush with no volume is refused by name** (ERICW #5). Two faces on one plane facing opposite ways leave a brush no
+  thickness. The map parser dropped the second face as a duplicate, so `qbsp` received a brush open on that side and
+  reported its unbounded windings instead (`invalid winding point`, `brush bounds out of range`). It now prints one
+  warning naming the brush's line and the face, and compiles the brush into no hull and not into the `-wrbrushes` list.
+  The exit status and the BSP's drawn and collision geometry are as before; a `_super_detail` entity still draws what
+  sides it has, as before. A brush thicker than the plane tolerance (0.0001) is not affected
+  (`testmapsQ1.zeroThicknessBrushIsRefusedByName`, with 0.002 and 1 unit controls). To see it:
+  `qbsp -leaktest testmaps/q1_brushbsp_sub002_zero_thickness.map out.bsp` prints
+  `brush refused: it has no volume` once and exits 0.
 
 #### Known limits
 
@@ -227,13 +236,14 @@ It follows upstream `main` and adds these compiler changes, which upstream has n
   renderer keeps the lightmap origin (`texturemins`) in a 16-bit short, which wraps once a texture coordinate passes
   +/-32767 (measured: an offset of 65536 gives origin 0). Keep texture offsets small; AUT's Quake II oracle reports such
   faces by name.
-- **A brush whose two opposite faces coincide (zero thickness) is dropped from every hull**, with the warnings
-  `Brush with duplicate plane`, `brush bounds out of range` and `invalid winding point`; the room around it compiles, the
-  air on both sides of its plane reads EMPTY in hulls 0, 1 and 2, and `-leaktest` answers as without it
-  (`testmapsQ1.zeroThicknessBrushIsCarved`, axial and turned, both tree modes). Releases 1.4513 to 1.4535 (the pinned
-  1.4535 included) and upstream 2.0.0-alpha11 segfaulted instead, in hull 1's `ChopBrushes` (exit 139, no BSP, a stale
-  portal file left behind); the NEW_377 winding repairs (release 1.4556) removed that crash, which is a carve, not a
-  named refusal. The editor does not write such a brush.
+- **A brush whose two opposite faces coincide (zero thickness) is left out, not an error**: `qbsp` warns
+  `brush refused: it has no volume`, the room around it compiles and exits 0, the air on both sides of its plane reads
+  EMPTY in hulls 0, 1 and 2, and `-leaktest` answers as without it (`testmapsQ1.zeroThicknessBrushIsCarved`, axial and
+  turned, both tree modes). A map that relied on such a brush to seal therefore reports a leak, not the brush. Releases
+  1.4513 to 1.4535 and upstream 2.0.0-alpha11 segfaulted instead, in hull 1's `ChopBrushes` (exit 139, no BSP, a stale
+  portal file left behind); the NEW_377 winding repairs (release 1.4556, the pinned one) removed that crash. The editor
+  does not write such a brush. Other invalid brushes keep their earlier warnings (`no visible sides on brush`), and an
+  open-sided brush in a turned map is still ERICW #13.
 - With the default T-junction mode a drawn face can get a 0.03-unit spike (a vertex visited twice); upstream writes
   the same. On a finely tessellated patch it writes such slivers with a reversed or flat winding: 44 on
   `testmaps/q2_sculpt_tiny_node_portal.map` with release 1.4524, 45 with draw-only portals (one kept triangle 0.115 wide
