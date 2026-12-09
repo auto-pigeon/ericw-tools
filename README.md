@@ -219,6 +219,13 @@ It follows upstream `main` and adds these compiler changes, which upstream has n
 
 #### Known limits
 
+- **A node whose every candidate plane is refused for a brush film becomes a leaf.** `SplitLeavesBrushFilm` refuses a plane
+  that would leave a film of material out of a sliver, and `SelectSplitPlane` then tries the other planes; when it has no
+  plane left the node is a leaf, and `LeafNode` drops a brush fragment whose middle lies outside its brush, thick or not.
+  No map is known to do this (the 272-brush elbow of `q1_pipe_elbow_full.map` logs two refusals and every face is drawn),
+  so there is no test; the refusal count in the log (`split planes refused for a brush film`) is the place to look
+  when authored solid compiles as air with exit 0.
+
 - **A portal over 326 points is refused, and stock `vis` refuses one over 64.** A fan of more than 325 planes through one
   axis still stops `vis` (`portal N has too many points (327 > 326)`). A map compiled by upstream ericw-tools or any
   other stock `vis` stops at 64 points, so a fan of 64 planes or more works only with this fork.
