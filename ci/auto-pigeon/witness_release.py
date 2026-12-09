@@ -215,7 +215,8 @@ def run_qbsp(qbsp, args, map_path, bsp_path):
     except subprocess.TimeoutExpired:
         status, out = "timeout", ""
     log = map_path.with_suffix(".log")
-    return status, out + (log.read_text(errors="replace") if log.exists() else "")
+    # qbsp writes the same lines to stdout and to the log beside the map: read one, as the native tests do
+    return status, (log.read_text(errors="replace") if log.exists() else out)
 
 
 def refusal_cases(record, guarded, work):
