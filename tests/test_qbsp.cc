@@ -5719,7 +5719,7 @@ TEST(testmapsQ1, pipeElbowFilmKeepsItsFaces)
 
 TEST(testmapsQ1, pipeElbowFullKeepsItsFaces)
 {
-    // NEW_1071, ERICW #18: the whole elbow (testmaps/q1_pipe_elbow_full.map, 266 brushes, AUT PIPES p16) that the 11-brush
+    // NEW_1071, ERICW #18: the whole elbow (testmaps/q1_pipe_elbow_full.map, 272 brushes, AUT PIPES p16) that the 11-brush
     // reduction came from. On 1.4552 and later one facet (brush 57 face 5) is half undrawn. Every sampled point of every
     // brush face that is not "skip" and not the room's outer wall must have solid behind it and a face on it.
     const std::filesystem::path map = std::filesystem::path(testmaps_dir) / "q1_pipe_elbow_full.map";
@@ -5728,7 +5728,7 @@ TEST(testmapsQ1, pipeElbowFullKeepsItsFaces)
         return std::string(std::istreambuf_iterator<char>(in), {});
     }();
     const auto brushes = ParseSourceBrushes(text);
-    ASSERT_EQ(266u, brushes.size());
+    ASSERT_EQ(272u, brushes.size());
     const auto faces = SourceFaces(brushes);
     for (const std::vector<std::string> &extra_args : {std::vector<std::string>{}, std::vector<std::string>{"-forcegoodtree"}}) {
         SCOPED_TRACE(extra_args.empty() ? "default tree" : extra_args.back());

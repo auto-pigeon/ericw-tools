@@ -1,5 +1,5 @@
 // NEW_1071 fixture (ERICW #18): the whole generated 32-sided pipe elbow of AUT PIPES row p16 (NEW_1054 `sealed.map`),
-// 266 brushes in a sealed room, sha256 of the body below ac5606cd61f6668b5c91fb04c698384f3df4407612c883b478bfbeac6e981474 (NEW_1054's file).
+// 272 brushes in a sealed room, sha256 of the body below ac5606cd61f6668b5c91fb04c698384f3df4407612c883b478bfbeac6e981474 (NEW_1054's file).
 // 1.4549 draws all of it; 1.4552 and later leave one pipe facet (brush 57 face 5, 49 % of it) undrawn with air behind.
 // entity 0
 {
