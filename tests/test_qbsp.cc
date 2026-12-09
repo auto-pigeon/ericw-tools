@@ -5614,10 +5614,20 @@ struct source_probe_audit_t
  * point behind must be solid and a face of the BSP must draw the point. Textures in `skip` are not asked (they are not
  * drawn, or face the void the outside fill removes). */
 static source_probe_audit_t AuditSourceFaces(const mbsp_t &bsp, const std::vector<source_brush_t> &brushes,
-    const std::vector<source_face_t> &faces, const std::set<std::string> &skip)
+    const std::vector<source_face_t> &faces, const std::set<std::string> &skip, double samples_per_face = 2500.0)
 {
     source_probe_audit_t audit;
     const dmodelh2_t *world = &bsp.dmodels[0];
+    // each brush's box, so that "is another brush in front of this point" costs one box test for almost every brush
+    std::vector<std::pair<qvec3d, qvec3d>> boxes(brushes.size(), {qvec3d{1e30, 1e30, 1e30}, qvec3d{-1e30, -1e30, -1e30}});
+    for (const auto &f : faces) {
+        for (const qvec3d &p : f.poly) {
+            for (int k = 0; k < 3; k++) {
+                boxes[f.brush].first[k] = std::min(boxes[f.brush].first[k], p[k]);
+                boxes[f.brush].second[k] = std::max(boxes[f.brush].second[k], p[k]);
+            }
+        }
+    }
     for (const auto &face : faces) {
         if (skip.count(face.texture)) {
             continue;
@@ -5635,7 +5645,7 @@ static source_probe_audit_t AuditSourceFaces(const mbsp_t &bsp, const std::vecto
             lo[1] = std::min(lo[1], av), hi[1] = std::max(hi[1], av);
             area2 += au * qv::dot(e, v) - av * qv::dot(e, u);
         }
-        const double step = std::max(1.0, std::sqrt(std::fabs(area2) / 2 / 2500.0));
+        const double step = std::max(1.0, std::sqrt(std::fabs(area2) / 2 / samples_per_face));
         const auto &own = brushes[face.brush];
         for (double x = lo[0]; x <= hi[0]; x += step) {
             for (double y = lo[1]; y <= hi[1]; y += step) {
@@ -5653,7 +5663,9 @@ static source_probe_audit_t AuditSourceFaces(const mbsp_t &bsp, const std::vecto
                 const qvec3d front = point + face.normal * 0.25;
                 bool covered = false;
                 for (size_t b = 0; b < brushes.size() && !covered; b++) {
-                    covered = b != face.brush &&
+                    const auto &[lo_b, hi_b] = boxes[b];
+                    covered = b != face.brush && front[0] >= lo_b[0] && front[0] <= hi_b[0] && front[1] >= lo_b[1] &&
+                              front[1] <= hi_b[1] && front[2] >= lo_b[2] && front[2] <= hi_b[2] &&
                               std::all_of(brushes[b].planes.begin(), brushes[b].planes.end(),
                                   [&](const auto &pl) { return qv::dot(pl.first, front) - pl.second <= 0; });
                 }
@@ -5697,6 +5709,32 @@ TEST(testmapsQ1, pipeElbowFilmKeepsItsFaces)
             << "inside an authored brush";
         const auto audit = AuditSourceFaces(bsp, brushes, faces, {"skip", "AUPTEST1"});
         EXPECT_GT(audit.probes, 3000u) << "the audit looked at the pipe's faces";
+        EXPECT_EQ(0u, audit.not_solid) << "authored solid compiled as air";
+        EXPECT_EQ(0u, audit.undrawn) << "authored surface with no face";
+        for (const auto &failure : audit.first_failures) {
+            ADD_FAILURE() << failure;
+        }
+    }
+}
+
+TEST(testmapsQ1, pipeElbowFullKeepsItsFaces)
+{
+    // NEW_1071, ERICW #18: the whole elbow (testmaps/q1_pipe_elbow_full.map, 266 brushes, AUT PIPES p16) that the 11-brush
+    // reduction came from. On 1.4552 and later one facet (brush 57 face 5) is half undrawn. Every sampled point of every
+    // brush face that is not "skip" and not the room's outer wall must have solid behind it and a face on it.
+    const std::filesystem::path map = std::filesystem::path(testmaps_dir) / "q1_pipe_elbow_full.map";
+    const std::string text = [&] {
+        std::ifstream in(map);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    }();
+    const auto brushes = ParseSourceBrushes(text);
+    ASSERT_EQ(266u, brushes.size());
+    const auto faces = SourceFaces(brushes);
+    for (const std::vector<std::string> &extra_args : {std::vector<std::string>{}, std::vector<std::string>{"-forcegoodtree"}}) {
+        SCOPED_TRACE(extra_args.empty() ? "default tree" : extra_args.back());
+        const mbsp_t bsp = CompileTestmapQ1WithoutCheckBsp("q1_pipe_elbow_full.map", extra_args);
+        const auto audit = AuditSourceFaces(bsp, brushes, faces, {"skip", "AUPTEST1"}, 120.0);
+        EXPECT_GT(audit.probes, 100000u) << "the audit looked at the pipe's faces";
         EXPECT_EQ(0u, audit.not_solid) << "authored solid compiled as air";
         EXPECT_EQ(0u, audit.undrawn) << "authored surface with no face";
         for (const auto &failure : audit.first_failures) {
