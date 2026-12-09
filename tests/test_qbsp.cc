@@ -25,6 +25,8 @@
 #include <tuple>
 #include <map>
 #include <memory>
+#include <set>
+#include <sstream>
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include "test_main.hh"
@@ -5511,4 +5513,194 @@ TEST(testmapsQ1, visFanPortalOver64Points)
     }
     EXPECT_GT(clear_pairs, 1000u);
     EXPECT_GT(clear_over_the_fan, 0u) << "some sight lines cross the fan's wide portal";
+}
+
+/*
+ * NEW_1071 (ERICW #18). The faces of a map's brushes, from their planes alone: what the source says is solid and drawn,
+ * to be read against the BSP. Shares no code with qbsp: a plane is the three points' cross product, a face is the
+ * plane's base polygon clipped by the brush's other planes.
+ */
+struct source_face_t
+{
+    size_t brush;
+    qvec3d normal;
+    double dist;
+    std::string texture;
+    std::vector<qvec3d> poly;
+};
+
+struct source_brush_t
+{
+    std::vector<std::pair<qvec3d, double>> planes; // the brush is where normal . x <= dist for every plane
+    std::vector<std::string> textures;
+};
+
+static std::vector<source_brush_t> ParseSourceBrushes(const std::string &text)
+{
+    std::vector<source_brush_t> brushes;
+    std::istringstream in(text);
+    std::string line;
+    int depth = 0;
+    while (std::getline(in, line)) {
+        const size_t first = line.find_first_not_of(" \t\r");
+        if (first == std::string::npos || line.compare(first, 2, "//") == 0) {
+            continue;
+        }
+        if (line[first] == '{') {
+            if (++depth == 2) {
+                brushes.emplace_back();
+            }
+        } else if (line[first] == '}') {
+            --depth;
+        } else if (line[first] == '(' && depth == 2) {
+            double v[9];
+            char texture[256];
+            if (std::sscanf(line.c_str() + first, "( %lf %lf %lf ) ( %lf %lf %lf ) ( %lf %lf %lf ) %255s", &v[0], &v[1],
+                    &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], texture) == 10) {
+                const qvec3d p1{v[0], v[1], v[2]}, p2{v[3], v[4], v[5]}, p3{v[6], v[7], v[8]};
+                const qvec3d normal = qv::normalize(qv::cross(p1 - p2, p3 - p2));
+                brushes.back().planes.emplace_back(normal, qv::dot(normal, p1));
+                brushes.back().textures.emplace_back(texture);
+            }
+        }
+    }
+    return brushes;
+}
+
+static std::vector<source_face_t> SourceFaces(const std::vector<source_brush_t> &brushes)
+{
+    std::vector<source_face_t> faces;
+    for (size_t b = 0; b < brushes.size(); b++) {
+        for (size_t i = 0; i < brushes[b].planes.size(); i++) {
+            const auto &[n, d] = brushes[b].planes[i];
+            const qvec3d up = std::fabs(n[2]) < 0.9 ? qvec3d{0, 0, 1} : qvec3d{1, 0, 0};
+            const qvec3d u = qv::normalize(qv::cross(n, up));
+            const qvec3d v = qv::cross(n, u);
+            const qvec3d c = n * d;
+            std::vector<qvec3d> poly{c - u * 1e5 - v * 1e5, c + u * 1e5 - v * 1e5, c + u * 1e5 + v * 1e5, c - u * 1e5 + v * 1e5};
+            for (size_t j = 0; j < brushes[b].planes.size() && !poly.empty(); j++) {
+                if (j == i) {
+                    continue;
+                }
+                const auto &[n2, d2] = brushes[b].planes[j];
+                std::vector<qvec3d> kept;
+                for (size_t k = 0; k < poly.size(); k++) {
+                    const qvec3d &a = poly[k], &e = poly[(k + 1) % poly.size()];
+                    const double da = qv::dot(n2, a) - d2, de = qv::dot(n2, e) - d2;
+                    if (da <= 0) {
+                        kept.push_back(a);
+                    }
+                    if ((da < 0 && de > 0) || (de < 0 && da > 0)) {
+                        kept.push_back(a + (e - a) * (da / (da - de)));
+                    }
+                }
+                poly = std::move(kept);
+            }
+            if (poly.size() >= 3) {
+                faces.push_back({b, n, d, brushes[b].textures[i], std::move(poly)});
+            }
+        }
+    }
+    return faces;
+}
+
+struct source_probe_audit_t
+{
+    size_t probes = 0, not_solid = 0, undrawn = 0;
+    std::vector<std::string> first_failures;
+};
+
+/* Points on a face's polygon (half a unit inside its edges), 0.25 in front of which no other brush stands: the compiled
+ * point behind must be solid and a face of the BSP must draw the point. Textures in `skip` are not asked (they are not
+ * drawn, or face the void the outside fill removes). */
+static source_probe_audit_t AuditSourceFaces(const mbsp_t &bsp, const std::vector<source_brush_t> &brushes,
+    const std::vector<source_face_t> &faces, const std::set<std::string> &skip)
+{
+    source_probe_audit_t audit;
+    const dmodelh2_t *world = &bsp.dmodels[0];
+    for (const auto &face : faces) {
+        if (skip.count(face.texture)) {
+            continue;
+        }
+        const qvec3d up = std::fabs(face.normal[2]) < 0.9 ? qvec3d{0, 0, 1} : qvec3d{1, 0, 0};
+        const qvec3d u = qv::normalize(qv::cross(face.normal, up));
+        const qvec3d v = qv::cross(face.normal, u);
+        const qvec3d c = face.normal * face.dist;
+        double lo[2] = {1e30, 1e30}, hi[2] = {-1e30, -1e30};
+        double area2 = 0;
+        for (size_t k = 0; k < face.poly.size(); k++) {
+            const qvec3d &a = face.poly[k], &e = face.poly[(k + 1) % face.poly.size()];
+            const double au = qv::dot(a, u), av = qv::dot(a, v);
+            lo[0] = std::min(lo[0], au), hi[0] = std::max(hi[0], au);
+            lo[1] = std::min(lo[1], av), hi[1] = std::max(hi[1], av);
+            area2 += au * qv::dot(e, v) - av * qv::dot(e, u);
+        }
+        const double step = std::max(1.0, std::sqrt(std::fabs(area2) / 2 / 2500.0));
+        const auto &own = brushes[face.brush];
+        for (double x = lo[0]; x <= hi[0]; x += step) {
+            for (double y = lo[1]; y <= hi[1]; y += step) {
+                const qvec3d point = c + u * (x - qv::dot(c, u)) + v * (y - qv::dot(c, v));
+                bool inside_face = true;
+                for (const auto &[n2, d2] : own.planes) {
+                    if (qv::dot(n2, face.normal) < 0.9999999 && qv::dot(n2, point) - d2 > -0.5) {
+                        inside_face = false;
+                        break;
+                    }
+                }
+                if (!inside_face) {
+                    continue;
+                }
+                const qvec3d front = point + face.normal * 0.25;
+                bool covered = false;
+                for (size_t b = 0; b < brushes.size() && !covered; b++) {
+                    covered = b != face.brush &&
+                              std::all_of(brushes[b].planes.begin(), brushes[b].planes.end(),
+                                  [&](const auto &pl) { return qv::dot(pl.first, front) - pl.second <= 0; });
+                }
+                if (covered) {
+                    continue;
+                }
+                audit.probes++;
+                const bool solid = BSP_FindContentsAtPoint(&bsp, 0, world, point - face.normal * 0.25) == CONTENTS_SOLID;
+                const bool drawn = FaceDrawingPoint(bsp, point, face.normal, 0.05) != nullptr;
+                audit.not_solid += !solid;
+                audit.undrawn += !drawn;
+                if ((!solid || !drawn) && audit.first_failures.size() < 5) {
+                    audit.first_failures.push_back(
+                        fmt::format("brush {} {} at {}: {}{}", face.brush, face.texture, point, solid ? "" : "not solid ", drawn ? "" : "undrawn"));
+                }
+            }
+        }
+    }
+    return audit;
+}
+
+TEST(testmapsQ1, pipeElbowFilmKeepsItsFaces)
+{
+    // NEW_1071, ERICW #18. A generated 32-sided pipe elbow's brush, with four neighbours and six brushes sealing the room (the
+    // reduction of AUT's PIPES row, testmaps/q1_pipe_elbow_film.map): releases up to 1.4549 keep every brush solid and draw every
+    // face; 1.4552 on compile part of the pipe brush as air (the point below is inside it, 0.55 deep) and draw no face there,
+    // exit 0, one warning "sides not found". The expectation is the source's: from the map's planes alone, every sampled
+    // point of every drawn face has solid behind it and a face of the BSP on it.
+    const std::filesystem::path map = std::filesystem::path(testmaps_dir) / "q1_pipe_elbow_film.map";
+    const std::string text = [&] {
+        std::ifstream in(map);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    }();
+    const auto brushes = ParseSourceBrushes(text);
+    ASSERT_EQ(11u, brushes.size());
+    const auto faces = SourceFaces(brushes);
+    for (const std::vector<std::string> &extra_args : {std::vector<std::string>{}, std::vector<std::string>{"-forcegoodtree"}}) {
+        SCOPED_TRACE(extra_args.empty() ? "default tree" : extra_args.back());
+        const mbsp_t bsp = CompileTestmapQ1WithoutCheckBsp("q1_pipe_elbow_film.map", extra_args);
+        EXPECT_EQ(CONTENTS_SOLID, BSP_FindContentsAtPoint(&bsp, 0, &bsp.dmodels[0], qvec3d{342.445, 135.721, 69.908}))
+            << "inside an authored brush";
+        const auto audit = AuditSourceFaces(bsp, brushes, faces, {"skip", "AUPTEST1"});
+        EXPECT_GT(audit.probes, 3000u) << "the audit looked at the pipe's faces";
+        EXPECT_EQ(0u, audit.not_solid) << "authored solid compiled as air";
+        EXPECT_EQ(0u, audit.undrawn) << "authored surface with no face";
+        for (const auto &failure : audit.first_failures) {
+            ADD_FAILURE() << failure;
+        }
+    }
 }
