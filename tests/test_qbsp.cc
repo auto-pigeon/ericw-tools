@@ -5790,7 +5790,7 @@ TEST(testmapsQ1, pipeElbowFilmControlsStayDrawn)
             SCOPED_TRACE(fmt::format("without brush {}, {}", drop, extra_args.empty() ? "default tree" : extra_args.back()));
             const mbsp_t bsp = CompileTestmapQ1WithoutCheckBsp(map_path, extra_args);
             const auto audit = AuditSourceFaces(bsp, brushes, faces, {"skip", "AUPTEST1"});
-            EXPECT_GT(audit.probes, 1000u);
+            EXPECT_GT(audit.probes, 30u) << "some drawn face was looked at (taking brush 1 away leaves only the neighbours')";
             EXPECT_EQ(0u, audit.not_solid);
             EXPECT_EQ(0u, audit.undrawn);
             for (const auto &failure : audit.first_failures) {
