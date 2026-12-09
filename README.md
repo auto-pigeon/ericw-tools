@@ -155,7 +155,8 @@ It follows upstream `main` and adds these compiler changes, which upstream has n
   it), `pipeElbowFullFacetIsDrawn` (`testmaps/q1_pipe_elbow_full.map`, the 272-brush elbow it came from: the two points AUT's
   `drawn_faces.py` reports lost) and `pipeElbowFilmControlsStayDrawn` (each of the five standing brushes taken away). Both
   tree modes. Reading the full map with `scripts/acceptance/buildability/drawn_faces.py` in the auto-pigeon-tools repository:
-  1.4549 1446 of 1446 faces drawn, 1.4552 to 1.4587 one hole, this build 1446 of 1446.
+  1.4549 1446 of 1446 faces drawn, 1.4556 one hole, this build 1446 of 1446 (on the 11-brush reduction 1.4552, 1.4556,
+  1.4582 and 1.4587 all lose the probe point).
 - Faces of one brush that are one face no longer all lose their windings. An editor welding surfaces can write a face as
   several planes a few millionths of a radian and a few hundred-thousandths of a unit apart: distinct planes to the map
   loader, yet within `-epsilon` (0.0001) of one another over the face. `CreateBrushWindings` clipped each by the others,
