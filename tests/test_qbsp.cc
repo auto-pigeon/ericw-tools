@@ -5746,3 +5746,56 @@ TEST(testmapsQ1, pipeElbowFullFacetIsDrawn)
         }
     }
 }
+
+TEST(testmapsQ1, pipeElbowFilmControlsStayDrawn)
+{
+    // NEW_1071, ERICW #18: controls for pipeElbowFilmKeepsItsFaces. Take any one of the five brushes that stand in the room away
+    // (the pipe brush alone, or with fewer neighbours): 1.4556 compiled each of these right, and so must every build. The audit
+    // is the same, from the source's planes, against the variant's own BSP.
+    const std::filesystem::path map = std::filesystem::path(testmaps_dir) / "q1_pipe_elbow_film.map";
+    const std::string text = [&] {
+        std::ifstream in(map);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    }();
+    const auto dir = std::filesystem::temp_directory_path() / "ericw-tools-tests-new1071";
+    std::filesystem::create_directories(dir);
+    for (size_t drop = 0; drop < 5; drop++) {
+        // the text without brush `drop` of entity 0: its "{" line to its matching "}" line
+        std::string variant;
+        std::istringstream in(text);
+        std::string line;
+        int depth = 0;
+        size_t brush = 0;
+        bool dropping = false;
+        while (std::getline(in, line)) {
+            const size_t first = line.find_first_not_of(" \t\r");
+            const bool open = first != std::string::npos && line[first] == '{';
+            const bool close = first != std::string::npos && line[first] == '}';
+            if (open && ++depth == 2) {
+                dropping = brush++ == drop;
+            }
+            if (!dropping) {
+                variant += line + "\n";
+            }
+            if (close && depth-- == 2) {
+                dropping = false;
+            }
+        }
+        const auto brushes = ParseSourceBrushes(variant);
+        ASSERT_EQ(10u, brushes.size());
+        const auto faces = SourceFaces(brushes);
+        const auto map_path = dir / "pipe_elbow_control.map";
+        std::ofstream(map_path) << variant;
+        for (const std::vector<std::string> &extra_args : {std::vector<std::string>{}, std::vector<std::string>{"-forcegoodtree"}}) {
+            SCOPED_TRACE(fmt::format("without brush {}, {}", drop, extra_args.empty() ? "default tree" : extra_args.back()));
+            const mbsp_t bsp = CompileTestmapQ1WithoutCheckBsp(map_path, extra_args);
+            const auto audit = AuditSourceFaces(bsp, brushes, faces, {"skip", "AUPTEST1"});
+            EXPECT_GT(audit.probes, 1000u);
+            EXPECT_EQ(0u, audit.not_solid);
+            EXPECT_EQ(0u, audit.undrawn);
+            for (const auto &failure : audit.first_failures) {
+                ADD_FAILURE() << failure;
+            }
+        }
+    }
+}
