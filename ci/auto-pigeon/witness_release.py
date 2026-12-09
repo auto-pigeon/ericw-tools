@@ -277,6 +277,46 @@ def refusal_cases(record, guarded, work):
     return rows, failures
 
 
+# ------------------------------------------------------------------ brushes only: no point entity (AUP #34)
+
+def bare_map(brushes, wad):
+    text = "// Game: Quake\n// Format: Standard\n{\n\"classname\" \"worldspawn\"\n\"wad\" \"%s\"\n" % wad
+    for b in brushes:
+        text += brush_text(b, Xform())
+    return text + "}\n"
+
+
+def no_point_cases(record, work):
+    """Maps with worldspawn and brushes and NO point entity, as a BSP model or prefab core is authored.
+
+    The Companion refuses these before it starts a compiler; `companion job run` still compiles them on purpose.
+    This is what the compiler itself does with them: it must exit 0 and write a BSP, with the profile's
+    -forcegoodtree and without. Every input is a shape the pinned releases already compile; none is one that
+    is known to crash a release (the old crash was 0.18.1's)."""
+    wad = (REPO / "testmaps" / "deprecated" / "free_wad.wad").as_posix()
+    walls = [box((-272, -272, -16), (272, 272, 0)), box((-272, -272, 256), (272, 272, 272)),
+             box((-272, -272, -16), (-256, 272, 272)), box((-272, -272, -16), (272, -256, 272)),
+             box((-272, 256, -16), (272, 272, 272)), box((256, -272, -16), (272, 272, 272))]
+    shapes = (("sealed-walls", walls),
+              ("walls-with-a-gap", walls[:5] + [box((256, -272, -16), (272, 100, 272))]),
+              ("four-floating-boxes", [box((-200 + 120 * i, -40, 40), (-160 + 120 * i, 0, 80)) for i in range(4)]))
+    rows, failures = [], []
+    for name, brushes in shapes:
+        for mode, args in (("profile", ["-forcegoodtree"]), ("ordinary", [])):
+            d = work / ("nopoint-%s" % record["version"]) / ("%s-%s" % (name, mode))
+            d.mkdir(parents=True, exist_ok=True)
+            mp, bp = d / "case.map", d / "case.bsp"
+            mp.write_text(bare_map(brushes, wad))
+            status, log = run_qbsp(record["qbsp"], args, mp, bp)
+            row = {"shape": name, "tree": mode, "exit": status, "bsp_written": bp.exists(),
+                   "says_no_entities": "No entities in empty space" in log,
+                   "bsp_sha256": sha256_file(bp) if bp.exists() else None}
+            if status != 0 or not bp.exists():
+                failures.append("no point entity, %s %s: qbsp exit %s, bsp written %s" % (name, mode, status, bp.exists()))
+            rows.append(row)
+    return rows, failures
+
+
 # ---------------------------------------------------------------------------------- Q2, compared by value
 
 def canonical_q2(path):
@@ -393,6 +433,8 @@ def main():
     ap.add_argument("--work", type=Path, default=None, help="scratch directory outside the checkout")
     ap.add_argument("--release", action="append", required=True,
                     help="VERSION,ARCHIVE_SHA256,COMMIT,guarded|unguarded (digest and commit may be empty)")
+    ap.add_argument("--no-point-entity", action="store_true",
+                    help="also compile brushes-only maps (no point entity) and record what the compiler does")
     ap.add_argument("--q2-compare", help="BASE_VERSION,CANDIDATE_VERSION")
     ap.add_argument("--q2-runs", type=int, default=3)
     ap.add_argument("--report", type=Path)
@@ -414,6 +456,9 @@ def main():
             record["zero_thickness_refused_by_name"] = any(
                 r["refusals"] == 1 for r in rows if r["thickness"] == 0.0 and r["kind"] == "world")
             failures += case_failures
+            if args.no_point_entity:
+                record["no_point_entity"], extra = no_point_cases(record, work)
+                failures += extra
         record["failures"] = failures
         report["failures"] += ["%s: %s" % (version, f) for f in failures]
         report["releases"][version] = {k: v for k, v in record.items() if k != "qbsp"}
