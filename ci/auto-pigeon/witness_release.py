@@ -360,12 +360,16 @@ def q2_compare(records, base, cand, runs, work):
                 d.mkdir(parents=True, exist_ok=True)
                 mp, bp = d / map_name, d / "out.bsp"
                 mp.write_bytes((REPO / "testmaps" / map_name).read_bytes())
-                status, _ = run_qbsp(records[version]["qbsp"], [], mp, bp)
+                status, _ = run_qbsp(records[version]["qbsp"], ["-q2bsp"], mp, bp)
                 if status != 0:
                     failures.append("%s %s run %d: qbsp exit %s" % (version, map_name, k, status))
                     continue
                 raw.append(sha256_file(bp))
-                result = canonical_q2(bp)
+                try:
+                    result = canonical_q2(bp)
+                except Exception as error:  # a reader fault is a finding, and must not lose the report
+                    failures.append("%s %s run %d: cannot read the BSP: %r" % (version, map_name, k, error))
+                    continue
                 canon.append(result["canonical_sha256"])
                 counts = result["counts"]
             entry["releases"][version] = {"runs": len(raw), "distinct_raw_bsp": len(set(raw)),
