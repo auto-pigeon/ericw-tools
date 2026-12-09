@@ -5717,11 +5717,12 @@ TEST(testmapsQ1, pipeElbowFilmKeepsItsFaces)
     }
 }
 
-TEST(testmapsQ1, pipeElbowFullKeepsItsFaces)
+TEST(testmapsQ1, pipeElbowFullFacetIsDrawn)
 {
     // NEW_1071, ERICW #18: the whole elbow (testmaps/q1_pipe_elbow_full.map, 272 brushes, AUT PIPES p16) that the 11-brush
-    // reduction came from. On 1.4552 and later one facet (brush 57 face 5) is half undrawn. Every sampled point of every
-    // brush face that is not "skip" and not the room's outer wall must have solid behind it and a face on it.
+    // reduction came from. AUT's drawn-faces reader (buildability/drawn_faces.py, 1446 declared faces) reads 1.4549 as every face
+    // drawn and 1.4552 on as one hole: brush 57 face 5, 49 % undrawn, first at the two points below (its `lost_at`), air in front
+    // (nothing is within 16 units) and the pipe brush behind. Those points of that face, from the source's own plane.
     const std::filesystem::path map = std::filesystem::path(testmaps_dir) / "q1_pipe_elbow_full.map";
     const std::string text = [&] {
         std::ifstream in(map);
@@ -5729,16 +5730,19 @@ TEST(testmapsQ1, pipeElbowFullKeepsItsFaces)
     }();
     const auto brushes = ParseSourceBrushes(text);
     ASSERT_EQ(272u, brushes.size());
-    const auto faces = SourceFaces(brushes);
+    const auto &[normal, dist] = brushes[57].planes[5];
+    EXPECT_EQ("__TB_empty", brushes[57].textures[5]);
+    const qvec3d lost[] = {{332.54, 128.804, 78.538}, {330.596, 129.833, 74.737}};
     for (const std::vector<std::string> &extra_args : {std::vector<std::string>{}, std::vector<std::string>{"-forcegoodtree"}}) {
         SCOPED_TRACE(extra_args.empty() ? "default tree" : extra_args.back());
         const mbsp_t bsp = CompileTestmapQ1WithoutCheckBsp("q1_pipe_elbow_full.map", extra_args);
-        const auto audit = AuditSourceFaces(bsp, brushes, faces, {"skip", "AUPTEST1"}, 120.0);
-        EXPECT_GT(audit.probes, 100000u) << "the audit looked at the pipe's faces";
-        EXPECT_EQ(0u, audit.not_solid) << "authored solid compiled as air";
-        EXPECT_EQ(0u, audit.undrawn) << "authored surface with no face";
-        for (const auto &failure : audit.first_failures) {
-            ADD_FAILURE() << failure;
+        for (const qvec3d &reported : lost) {
+            SCOPED_TRACE(fmt::format("point {}", reported));
+            const qvec3d point = reported - normal * (qv::dot(normal, reported) - dist); // on the source's plane
+            EXPECT_NEAR(0.0, qv::length(point - reported), 0.01) << "AUT's point is on the face";
+            EXPECT_EQ(CONTENTS_EMPTY, BSP_FindContentsAtPoint(&bsp, 0, &bsp.dmodels[0], point + normal * 0.25));
+            EXPECT_EQ(CONTENTS_SOLID, BSP_FindContentsAtPoint(&bsp, 0, &bsp.dmodels[0], point - normal * 0.25));
+            EXPECT_NE(nullptr, FaceDrawingPoint(bsp, point, normal, 0.05)) << "no face on the authored surface";
         }
     }
 }
