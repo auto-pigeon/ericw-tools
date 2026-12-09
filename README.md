@@ -405,6 +405,26 @@ python3 ci/auto-pigeon/accept.py --platform linux-amd64 --archive ../dist/auto-p
 of a release rebuilds without Git history; see `AUTO-PIGEON-SOURCE.md` inside it. The compiled program bytes
 are not claimed to be reproducible.
 
+### Witnessing a published release
+
+A native test proves a source commit; `ci/auto-pigeon/witness_release.py` proves what an adopter downloads. It
+fetches a release's `SHA256SUMS`, `release-manifest.json` and Linux archive, checks the archive against both
+`SHA256SUMS` and the digest you already hold, checks that the manifest, the archive's own `MANIFEST.json` and the
+`qbsp` banner name the commit you expect, then compiles generated maps with that release's `qbsp`: a brush with no
+volume (refused by name on a `guarded` release, never on an `unguarded` one), thin brushes (0.002 to 0.15 units)
+and a 1-unit brush as controls that must stay solid in hulls 0, 1 and 2, and `func_wall` models of the same
+thicknesses. With `--q2-compare` it compares two releases' Quake II output for the two maps whose bytes follow
+memory addresses (#17) by value, and says whether the bytes or only their order differ. A crash is recorded as a
+failed case and never retried. The base URL is an argument, not a default.
+
+```sh
+python3 ci/auto-pigeon/witness_release.py --work ../witness \
+    --base-url https://github.com/auto-pigeon/ericw-tools/releases/download \
+    --release 1.4578,<archive sha256>,<commit>,unguarded \
+    --release 1.4582,<archive sha256>,<commit>,guarded \
+    --q2-compare 1.4578,1.4582 --report ../witness.json    # exit 0 only when every enforced expectation held
+```
+
 ---
 
 ## ericw-tools

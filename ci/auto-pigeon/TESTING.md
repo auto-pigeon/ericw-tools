@@ -79,3 +79,13 @@ qualification. Local handoff evidence is not uploaded or independently attested 
 release workflow. `--skip-full-suite` remains an unqualified local iteration mode and
 cannot make a releasable archive. Never describe a CI smoke pass as a full-suite or
 sanitizer pass. Retain existing baseline failure and known-limit reporting.
+
+## Witnessing a published release (NEW_1055)
+
+Adoption is a statement about a published archive, not about a commit. Before an agent recommends a
+release for adoption it runs `ci/auto-pigeon/witness_release.py` on a Fleet-admitted host: archive digest
+against `SHA256SUMS` and the digest already held, manifest and archive commit, the `qbsp` banner and
+digest, the named refusal and its thin and normal controls, and, for a release that touches Quake II brush
+lumps, a by-value comparison against the pinned release (ericw-tools#17). A host with no network route to
+the release is a refusal, not a reason to use a local copy. The report states the roles it assumed
+(`guarded` or `unguarded`); a Windows or macOS archive is not covered by it and is never claimed to be.
