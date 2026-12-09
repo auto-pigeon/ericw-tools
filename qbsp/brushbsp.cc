@@ -965,6 +965,15 @@ static bool SplitLeavesBrushFilm(const bspbrush_t::container &brushes, size_t pl
     const qvec3d &normal = plane.get_normal();
 
     for (auto &brush : brushes) {
+        // a convex brush with a side on this plane lies wholly on one side of it: what its vertices show past the plane is
+        // the arithmetic of the edge they share with a neighbouring side (clipped to -epsilon), not a sliver of material.
+        // Read as one (a reach of 1.3e-6 is above FILM_MIN_REACH), a pipe facet's own plane was refused, the node had no
+        // plane left, and LeafNode dropped the brush's fragment: authored solid compiled as air, no face drawn
+        // (ERICW #18: testmapsQ1.pipeElbowFilmKeepsItsFaces).
+        if (std::any_of(brush->sides.begin(), brush->sides.end(),
+                [&](const side_t &side) { return (side.planenum & ~size_t(1)) == planenum; })) {
+            continue;
+        }
         // the brush's box must reach past the plane on both sides; exact (BoxOnPlaneSide's own
         // PLANESIDE_EPSILON band would hide the very reach looked for here)
         const qvec3d centre = (brush->bounds.mins() + brush->bounds.maxs()) * 0.5;
