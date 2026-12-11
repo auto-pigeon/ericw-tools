@@ -114,11 +114,56 @@ def host_platform():
     return "%s-%s" % (system, arch)
 
 
+def emulation_evidence(machine=None, system=None, read=None):
+    """What says this process is run by an emulator. `platform.machine()` cannot: QEMU user mode reports the architecture
+    it emulates, which is how an arm64 build under QEMU on an x86-64 host once passed `require_native` (NEW_1137).
+
+    Linux only. An enabled binfmt_misc entry for this very architecture means the kernel runs these programs through an
+    emulator (a native host registers one only for OTHER architectures); a /proc/cpuinfo that describes the other CPU family
+    says the same. Unreadable cpuinfo is not proof of anything, so it refuses: native identity is established, not assumed.
+    Emulation is forbidden unless Andrea (HITL) approves that operation live; a guard here has no allow switch.
+    """
+    import platform as _p
+    import re as _re
+
+    machine = (machine or _p.machine()).lower()
+    system = system or _p.system()
+    if system != "Linux":
+        return []
+    if read is None:
+        def read(path):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as handle:
+                    return handle.read()
+            except OSError:
+                return None
+    own = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(machine, machine)
+    cpu = read("/proc/cpuinfo")
+    if cpu is None:
+        return ["/proc/cpuinfo is unreadable, so the CPU family cannot be established"]
+    evidence = []
+    x86 = bool(_re.search(r"GenuineIntel|AuthenticAMD|HygonGenuine", cpu))
+    arm = bool(_re.search(r"^CPU implementer", cpu, _re.M))
+    if own == "arm64" and x86 and not arm:
+        evidence.append("the process says aarch64 but /proc/cpuinfo describes an x86 CPU")
+    if own == "amd64" and arm and not x86:
+        evidence.append("the process says x86_64 but /proc/cpuinfo describes an Arm CPU")
+    for name in {"arm64": ("qemu-aarch64", "qemu-arm64"), "amd64": ("qemu-x86_64", "qemu-amd64")}.get(own, ()):
+        entry = read("/proc/sys/fs/binfmt_misc/" + name)
+        if entry and _re.search(r"^enabled", entry, _re.M):
+            evidence.append("binfmt_misc has an enabled %s entry for this very architecture" % name)
+    return evidence
+
+
 def require_native(platform):
     """A target is only ever built and accepted on its own operating system and CPU."""
     host = host_platform()
     if host != platform:
         raise Failure("this host is %s; refusing to stand in for %s" % (host, platform))
+    emulated = emulation_evidence()
+    if emulated:
+        raise Failure("this %s process is run by an emulator, which is not native evidence and is forbidden unless Andrea "
+                      "(HITL) approves that operation live: %s" % (platform, "; ".join(emulated)))
     if platform.startswith("macos"):
         # Rosetta reports the translated architecture to uname; ask the kernel.
         code, out, _ = run(["sysctl", "-n", "sysctl.proc_translated"], check=False, capture=True)
