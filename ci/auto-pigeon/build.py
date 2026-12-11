@@ -15,6 +15,7 @@ import os
 import pathlib
 import platform as pyplatform
 import re
+import shutil
 import sys
 
 from common import PLATFORMS, PROGRAMS, REPO, Failure, exe, load_json, log, require_native, run, sha256_file, write_json, FOCUSED_TEST
@@ -46,6 +47,18 @@ def resolve_binary(build_dir, subdir, name, platform):
         if candidate.is_file():
             return candidate
     raise Failure("built program not found: %s/%s" % (subdir, exe(platform, name)))
+
+
+def add_soname_copies(tests_dir, runtime_dirs):
+    """A library built from source installs libfoo.so.N as a link to libfoo.so.N.M and CMake copies only the latter
+    beside the test program, which asks for the former. Give the copy that second name, as a regular file."""
+    for directory in runtime_dirs:
+        for entry in pathlib.Path(directory).iterdir():
+            if not (entry.is_symlink() and ".so." in entry.name):
+                continue
+            copied, wanted = tests_dir / entry.resolve().name, tests_dir / entry.name
+            if copied.is_file() and not wanted.exists():
+                shutil.copyfile(copied, wanted)
 
 
 def run_gtest(tests, build_dir, label, extra, env, timeout=None):
@@ -150,6 +163,8 @@ def main():
         path = resolve_binary(build_dir, name, name, platform)
         programs[name] = {"path": str(path), "sha256": sha256_file(path), "size": path.stat().st_size}
     tests = resolve_binary(build_dir, "tests", "tests", platform)
+    if platform.startswith("linux"):
+        add_soname_copies(tests.parent, [d for dep in ("onetbb", "embree") for d in deps[dep]["runtime_dirs"]])
 
     # The libraries CMake copied beside the test program are the ones the tests load. Each must be
     # a byte-for-byte copy of a pinned dependency file, never something found on the build host.

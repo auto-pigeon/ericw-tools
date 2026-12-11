@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import accept
+import build
 import closure
 import publish
 from common import Failure, FOCUSED_TEST, HERE, PLATFORMS, load_json, REPO, REQUIRED_PLATFORMS, SMOKE_ACCEPTANCE_STEPS, sha256_file, validated_tests
@@ -301,6 +302,23 @@ class LinuxArm64Tests(unittest.TestCase):
             for lib in ("embree", "onetbb"):
                 self.assertTrue(platform in lock[lib]["binaries"] or platform in lock[lib].get("source_builds", {}),
                                 "%s has no %s" % (platform, lib))
+
+    def test_a_source_built_library_reaches_the_tests_under_the_name_they_ask_for(self):
+        # oneTBB built from source installs libtbb.so.12 -> libtbb.so.12.11 and CMake copies the latter beside the tests
+        with tempfile.TemporaryDirectory() as tmp:
+            deps, tests = pathlib.Path(tmp, "lib"), pathlib.Path(tmp, "tests")
+            deps.mkdir()
+            tests.mkdir()
+            (deps / "libtbb.so.12.11").write_bytes(b"tbb")
+            (deps / "libtbb.so.12").symlink_to("libtbb.so.12.11")
+            (deps / "libtbb.so").symlink_to("libtbb.so.12")
+            (deps / "libother.so.1.0").write_bytes(b"not copied by CMake")
+            (deps / "libother.so.1").symlink_to("libother.so.1.0")
+            (tests / "libtbb.so.12.11").write_bytes(b"tbb")
+            build.add_soname_copies(tests, [str(deps)])
+            self.assertEqual(sorted(p.name for p in tests.iterdir()), ["libtbb.so.12", "libtbb.so.12.11"])
+            self.assertFalse((tests / "libtbb.so.12").is_symlink())
+            self.assertEqual((tests / "libtbb.so.12").read_bytes(), b"tbb")
 
     def test_a_program_of_the_other_architecture_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
