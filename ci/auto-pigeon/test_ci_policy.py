@@ -297,6 +297,15 @@ class LinuxArm64Tests(unittest.TestCase):
             self.assertIn("platform: linux-arm64, runner: ubuntu-22.04-arm,", workflow_jobs(WORKFLOW.read_text())[name]["text"])
         self.assertEqual(publish.LABELS["linux-arm64"], "Linux arm64 (aarch64)")
 
+    def test_only_arm64_linux_turns_off_fused_multiply_add_contraction(self):
+        # ERICW #10: GCC contracts a*b+c into one rounded FMA by default on aarch64 and never on the x86-64 baseline, so the
+        # same source rounds differently there. NEW_1137 measured 190 of 245 testmaps byte-identical to amd64 with the
+        # default and 244 of 245 with -ffp-contract=off, and no change of exit status, leak or BSP presence.
+        flags = ["-DCMAKE_C_FLAGS=-ffp-contract=off", "-DCMAKE_CXX_FLAGS=-ffp-contract=off"]
+        self.assertEqual(build.platform_compile_options("linux-arm64"), flags)
+        for platform in ("linux-amd64", "windows-amd64", "macos-amd64", "macos-arm64"):
+            self.assertEqual(build.platform_compile_options(platform), [], platform)
+
     def test_every_target_has_both_libraries_from_a_binary_or_a_pinned_source(self):
         lock = load_json(HERE / "deps.lock.json")
         for platform in PLATFORMS:

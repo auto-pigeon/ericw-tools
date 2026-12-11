@@ -302,6 +302,11 @@ where `<N>` is the number of commits in `main`.
 | macOS Apple silicon | `auto-pigeon-ericw-tools-1.<N>-macos-arm64.zip` | published only when it passed on a native arm64 runner (since 1.4505) |
 | Source | `auto-pigeon-ericw-tools-1.<N>-source.tar.gz` | the commit with all submodules and the pinned GoogleTest |
 
+The Linux arm64 build passes `-ffp-contract=off` (`build.py`, `platform_compile_options`): GCC fuses `a*b+c` into one rounded
+operation by default on aarch64 and never does on the x86-64 baseline (ERICW #10). Compiled that way, 244 of 245 testmaps
+rebuilt byte-for-byte as on amd64 (190 without), and none changed exit status, leak or BSP presence; the exception is the Quake II
+lump-order churn of ERICW #17. That measurement ran the arm64 programs under QEMU; the first native run decides whether it holds.
+
 There is no Windows arm64 build. A target missing from a release was not built or did not pass;
 the release notes and `release-manifest.json` say which and why. Each release also carries `SHA256SUMS`.
 

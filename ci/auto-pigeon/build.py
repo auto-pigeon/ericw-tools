@@ -49,6 +49,18 @@ def resolve_binary(build_dir, subdir, name, platform):
     raise Failure("built program not found: %s/%s" % (subdir, exe(platform, name)))
 
 
+def platform_compile_options(platform):
+    """Compiler switches one target needs for the same arithmetic as the x86-64 baseline (ERICW #10, NEW_1137).
+
+    GCC contracts a*b+c into a fused multiply-add by default on aarch64; the x86-64 baseline has no FMA and so never does.
+    The rounding differs, and the brush BSP split compares plane distances against thresholds. Measured on the testmaps:
+    190 of 245 byte-identical to amd64 with the default, 244 of 245 with -ffp-contract=off (the one other is a Quake II
+    lump-order churn, ERICW #17), and no change of exit status, leak or BSP presence."""
+    if platform == "linux-arm64":
+        return ["-DCMAKE_C_FLAGS=-ffp-contract=off", "-DCMAKE_CXX_FLAGS=-ffp-contract=off"]
+    return []
+
+
 def add_soname_copies(tests_dir, runtime_dirs):
     """A library built from source installs libfoo.so.N as a link to libfoo.so.N.M and CMake copies only the latter
     beside the test program, which asks for the former. Give the copy that second name, as a regular file."""
@@ -136,6 +148,7 @@ def main():
         "-DTBB_DIR=%s" % deps["onetbb"]["cmake_dir"],
         "-DERICWTOOLS_RELEASE_STAMP=%s" % plan["stamp"],
     ]
+    options += platform_compile_options(platform)
     if args.asan:
         options.append("-DERICWTOOLS_ASAN=YES")
     if not platform.startswith("windows"):
