@@ -10,7 +10,7 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-PLATFORMS = ("linux-amd64", "windows-amd64", "macos-amd64", "macos-arm64")
+PLATFORMS = ("linux-amd64", "windows-amd64", "linux-arm64", "macos-amd64", "macos-arm64")
 REQUIRED_PLATFORMS = ("linux-amd64", "windows-amd64")
 PROGRAMS = ("qbsp", "vis", "light", "bspinfo", "bsputil", "maputil")
 # How many steps accept.py runs (1a-1d, 2-8). publish.py refuses a report with any other number: a report that

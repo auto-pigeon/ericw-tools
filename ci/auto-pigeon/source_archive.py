@@ -45,7 +45,7 @@ python3 ci/auto-pigeon/package.py --platform linux-amd64 --deps "$PWD/../deps" \
     --build-report "$PWD/../build-report.json" --plan ci/auto-pigeon/release-plan.json --out "$PWD/../dist"
 ```
 
-Use `windows-amd64`, `macos-amd64` or `macos-arm64` on those hosts. The scripts refuse to build a
+Use `windows-amd64`, `linux-arm64`, `macos-amd64` or `macos-arm64` on those hosts. The scripts refuse to build a
 target on a different operating system or CPU. Compiled program bytes are not claimed to be
 reproducible; the archive layout, member order, times and modes are.
 

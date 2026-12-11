@@ -51,7 +51,7 @@ def main():
                   "%s %s is not a versioned release URL" % (lib, platform))
         check(re.fullmatch(r"[0-9a-f]{40}", lock[lib]["source_commit"]) is not None, "bad source commit for %s" % lib)
     for platform in PLATFORMS:
-        check(platform in lock["embree"]["binaries"], "no Embree for %s" % platform)
+        check(platform in lock["embree"]["binaries"] or platform in lock["embree"]["source_builds"], "no Embree for %s" % platform)
         check(platform in lock["onetbb"]["binaries"] or platform in lock["onetbb"]["source_builds"], "no oneTBB for %s" % platform)
     check(set(REQUIRED_PLATFORMS) <= set(PLATFORMS), "required platforms are not all known")
 

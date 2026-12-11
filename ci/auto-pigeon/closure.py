@@ -15,7 +15,7 @@ from common import Failure, run
 # The Linux baseline: glibc and the GCC runtime are the host's, everything else is shipped.
 LINUX_SYSTEM = {
     "libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "libstdc++.so.6", "libgcc_s.so.1",
-    "ld-linux-x86-64.so.2", "linux-vdso.so.1",
+    "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1", "linux-vdso.so.1",
 }
 # Never acceptable from the host on Windows: these are ours to ship app-locally.
 WINDOWS_NEVER_SYSTEM = re.compile(r"^(msvcp|vcruntime|concrt|vcomp|vccorlib|tbb|embree|ucrtbased)", re.I)

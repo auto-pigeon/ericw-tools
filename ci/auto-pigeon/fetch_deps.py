@@ -64,8 +64,9 @@ def one(pattern):
     return pathlib.Path(hits[0])
 
 
-def build_onetbb_from_source(lock, spec, dest, jobs):
-    src = dest / "onetbb-src"
+def build_from_source(name, lock, spec, dest, jobs, extra_options=()):
+    """Check out the pinned commit, build it with the locked options and install it into dest/<name>."""
+    src = dest / (name + "-src")
     if src.exists():
         shutil.rmtree(src)
     src.mkdir(parents=True)
@@ -74,13 +75,16 @@ def build_onetbb_from_source(lock, spec, dest, jobs):
     run(["git", "checkout", "-q", "FETCH_HEAD"], cwd=src)
     head = run(["git", "rev-parse", "HEAD"], cwd=src, capture=True)[1].strip()
     if head != lock["source_commit"]:
-        raise Failure("oneTBB source is at %s, the lock pins %s" % (head, lock["source_commit"]))
-    prefix = dest / "onetbb"
-    run(["cmake", "-S", src, "-B", src / "build", "-DCMAKE_INSTALL_PREFIX=%s" % prefix, *spec["cmake_options"]])
+        raise Failure("%s source is at %s, the lock pins %s" % (name, head, lock["source_commit"]))
+    prefix = dest / name
+    run(["cmake", "-S", src, "-B", src / "build", "-DCMAKE_INSTALL_PREFIX=%s" % prefix, *spec["cmake_options"], *extra_options])
     run(["cmake", "--build", src / "build", "--parallel", str(jobs)])
     run(["cmake", "--install", src / "build"])
-    shutil.copy2(src / "LICENSE.txt", prefix / "LICENSE.txt")
-    shutil.copy2(src / "third-party-programs.txt", prefix / "third-party-programs.txt")
+    # the notices go where that library's binary package keeps them
+    licenses = prefix / "doc" if name == "embree" else prefix
+    licenses.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src / "LICENSE.txt", licenses / "LICENSE.txt")
+    shutil.copy2(src / "third-party-programs.txt", licenses / "third-party-programs.txt")
     return prefix, {"built_from_source": True, "source_commit": head, "cmake_options": spec["cmake_options"]}
 
 
@@ -97,12 +101,7 @@ def main():
     cache = pathlib.Path(args.downloads).resolve() if args.downloads else dest / "downloads"
     lock = load_json(HERE / "deps.lock.json")
 
-    e = lock["embree"]
-    eb = e["binaries"][platform]
-    embree = unpack(download(eb["url"], eb["sha256"], cache), dest / "embree", platform)
-    embree_id = {"version": e["version"], "license": e["license"], "url": eb["url"], "sha256": eb["sha256"],
-                 "source_repository": e["source_repository"], "source_commit": e["source_commit"]}
-
+    # oneTBB first: an Embree built from source links the same one the programs ship with
     t = lock["onetbb"]
     tbb_id = {"version": t["version"], "license": t["license"], "source_repository": t["source_repository"],
               "source_commit": t["source_commit"]}
@@ -111,8 +110,20 @@ def main():
         tbb = unpack(download(tb["url"], tb["sha256"], cache), dest / "onetbb", platform)
         tbb_id.update({"url": tb["url"], "sha256": tb["sha256"], "built_from_source": False})
     else:
-        tbb, extra = build_onetbb_from_source(t, t["source_builds"][platform], dest, args.jobs)
+        tbb, extra = build_from_source("onetbb", t, t["source_builds"][platform], dest, args.jobs)
         tbb_id.update(extra)
+
+    e = lock["embree"]
+    embree_id = {"version": e["version"], "license": e["license"], "source_repository": e["source_repository"],
+                 "source_commit": e["source_commit"]}
+    if platform in e["binaries"]:
+        eb = e["binaries"][platform]
+        embree = unpack(download(eb["url"], eb["sha256"], cache), dest / "embree", platform)
+        embree_id.update({"url": eb["url"], "sha256": eb["sha256"]})
+    else:
+        embree, extra = build_from_source("embree", e, e["source_builds"][platform], dest, args.jobs,
+                                          ["-DTBB_DIR=%s" % (tbb / "lib" / "cmake" / "TBB")])
+        embree_id.update(extra)
 
     if platform == "windows-amd64":
         tbb_runtime = [tbb / "redist" / "intel64" / "vc14"]

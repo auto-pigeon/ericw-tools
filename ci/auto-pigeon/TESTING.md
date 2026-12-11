@@ -58,7 +58,7 @@ report unavailable required coverage honestly.
 - The corresponding-source archive is produced with its pinned dependencies and
   hashes. CI does not rebuild it a second time or mark it rebuild-verified.
 - Required and optional targets are separate job chains: Linux and Windows
-  (`build` -> `accept`), macOS (`build-candidate` -> `accept-candidate`). A required
+  (`build` -> `accept`), Linux arm64 and macOS (`build-candidate` -> `accept-candidate`). A required
   target or the source archive that failed, was cancelled or did not run blocks
   `publish`. An optional target that did not pass is left out and named in the notes
   and manifest. `continue-on-error` forgives a job that failed, not one cancelled before

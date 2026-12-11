@@ -12,7 +12,7 @@
 # ancestor of a required acceptance:
 #
 #   plan -> build           -> accept            (linux, windows)  -+
-#   plan -> build-candidate -> accept-candidate  (macOS)            -+-> publish
+#   plan -> build-candidate -> accept-candidate  (Linux arm64, macOS)-+-> publish
 #   plan -> source                                                  -+
 #
 # A matrix has one aggregate result, and continue-on-error forgives a job that ran and failed, not one
@@ -117,12 +117,13 @@ jobs:
     needs: plan
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
-    # a macOS candidate that fails stays unpublished and is named in the release notes
+    # a candidate that fails stays unpublished and is named in the release notes
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         include:
+          - { platform: linux-arm64, runner: ubuntu-22.04-arm, python: python3 }
           - { platform: macos-amd64, runner: macos-15-intel, python: python3 }
           - { platform: macos-arm64, runner: macos-15, python: python3 }
     steps: *build-steps
@@ -206,6 +207,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { platform: linux-arm64, runner: ubuntu-22.04-arm, python: python3 }
           - { platform: macos-amd64, runner: macos-15-intel, python: python3 }
           - { platform: macos-arm64, runner: macos-15, python: python3 }
     steps: *accept-steps

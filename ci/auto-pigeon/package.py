@@ -131,9 +131,10 @@ def tested_identity(platform, tests_program, shipped):
 def requirements_text(platform, closure_report, msvc):
     if platform.startswith("linux"):
         b = closure_report["symbol_baseline"]
-        return ("x86-64 Linux with glibc **%s** or newer and a libstdc++ providing `GLIBCXX_%s` (measured from the shipped "
+        arch = "x86-64" if platform == "linux-amd64" else "arm64 (aarch64)"
+        return ("%s Linux with glibc **%s** or newer and a libstdc++ providing `GLIBCXX_%s` (measured from the shipped "
                 "files; built on Ubuntu 22.04). Embree, oneTBB and tbbmalloc are in `bin/` and are found through the "
-                "programs' `$ORIGIN` run path; `LD_LIBRARY_PATH` is not needed." % (b.get("GLIBC", "?"), b.get("GLIBCXX", "?")))
+                "programs' `$ORIGIN` run path; `LD_LIBRARY_PATH` is not needed." % (arch, b.get("GLIBC", "?"), b.get("GLIBCXX", "?")))
     if platform.startswith("windows"):
         return ("64-bit Windows 10 or later. Embree, oneTBB, tbbmalloc and the Visual C++ runtime (%s) are in `bin\\`; "
                 "no Visual Studio or redistributable installer is needed." % ", ".join(msvc))
@@ -295,6 +296,8 @@ def main():
 
     cpu = ("x86-64 baseline (SSE2); no -march/-mtune flag is passed to the compiler. Embree selects SSE2/SSE4.2/AVX/AVX2/AVX-512 "
            "kernels at run time from the CPU it finds." if platform.endswith("amd64") else
+           "arm64 (ARMv8-A with NEON), the compiler's default for aarch64 Linux; no -march/-mcpu flag is passed. Embree is "
+           "built from its pinned source with its default ARM ISA (NEON)." if platform == "linux-arm64" else
            "arm64 (ARMv8-A with NEON), the compiler's default for Apple silicon; no -mcpu flag is passed.")
     build_info = {
         "schema": "auto-pigeon-ericw-build-info/1",

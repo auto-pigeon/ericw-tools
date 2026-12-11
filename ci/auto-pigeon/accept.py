@@ -117,6 +117,16 @@ ROOM_PROBES = (
 )
 
 
+ELF_MACHINES = {"linux-amd64": 62, "linux-arm64": 183}  # e_machine: EM_X86_64, EM_AARCH64
+
+
+def require_elf_machine(path, platform):
+    with open(path, "rb") as f:
+        head = f.read(20)
+    if head[:5] != b"\x7fELF\x02" or struct.unpack_from("<H", head, 18)[0] != ELF_MACHINES[platform]:
+        raise Failure("%s is not a 64-bit ELF file of %s" % (path.name, platform))
+
+
 class Acceptance:
     def __init__(self, args):
         self.smoke = args.smoke
@@ -261,11 +271,8 @@ class Acceptance:
     def verify_architecture_and_closure(self):
         programs = [exe(self.platform, n) for n in PROGRAMS]
         if self.platform.startswith("linux"):
-            for name in programs:
-                with open(self.bin / name, "rb") as f:
-                    head = f.read(20)
-                if head[:5] != b"\x7fELF\x02" or struct.unpack_from("<H", head, 18)[0] != 62:
-                    raise Failure("%s is not a 64-bit x86-64 ELF program" % name)
+            for path in sorted(self.bin.iterdir()):  # the programs and every library shipped beside them
+                require_elf_machine(path, self.platform)
         return closure.check(self.platform, self.bin, programs)
 
     def entry_points(self):

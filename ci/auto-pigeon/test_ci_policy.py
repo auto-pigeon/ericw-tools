@@ -3,13 +3,15 @@ import copy
 import json
 import pathlib
 import re
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import accept
+import closure
 import publish
-from common import Failure, FOCUSED_TEST, HERE, PLATFORMS, REPO, REQUIRED_PLATFORMS, SMOKE_ACCEPTANCE_STEPS, sha256_file, validated_tests
+from common import Failure, FOCUSED_TEST, HERE, PLATFORMS, load_json, REPO, REQUIRED_PLATFORMS, SMOKE_ACCEPTANCE_STEPS, sha256_file, validated_tests
 
 OPTIONAL_PLATFORMS = tuple(p for p in PLATFORMS if p not in REQUIRED_PLATFORMS)
 WORKFLOW = REPO / ".github" / "workflows" / "auto-pigeon-release.yml"
@@ -282,6 +284,36 @@ class WorkflowGraphTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"--test-mode smoke", text)), 1)
         self.assertNotRegex(text, r"--test-mode (?!smoke)|--asan|--mark-rebuilt|schedule:|  asan:")
         self.assertRegex(re.search(r"accept\.py .*", text).group(0), r"--smoke$")
+
+
+class LinuxArm64Tests(unittest.TestCase):
+    """AUT #24: the aarch64 Linux target, built and accepted on a native arm64 runner and never required."""
+
+    def test_it_is_an_optional_target_on_a_native_arm_runner(self):
+        self.assertIn("linux-arm64", OPTIONAL_PLATFORMS)
+        for name in ("build-candidate", "accept-candidate"):
+            self.assertIn("platform: linux-arm64, runner: ubuntu-22.04-arm,", workflow_jobs(WORKFLOW.read_text())[name]["text"])
+        self.assertEqual(publish.LABELS["linux-arm64"], "Linux arm64 (aarch64)")
+
+    def test_every_target_has_both_libraries_from_a_binary_or_a_pinned_source(self):
+        lock = load_json(HERE / "deps.lock.json")
+        for platform in PLATFORMS:
+            for lib in ("embree", "onetbb"):
+                self.assertTrue(platform in lock[lib]["binaries"] or platform in lock[lib].get("source_builds", {}),
+                                "%s has no %s" % (platform, lib))
+
+    def test_a_program_of_the_other_architecture_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = pathlib.Path(tmp) / "qbsp"
+            for platform, machine in (("linux-amd64", 62), ("linux-arm64", 183)):
+                program.write_bytes(b"\x7fELF\x02" + bytes(13) + struct.pack("<H", machine))
+                accept.require_elf_machine(program, platform)
+                other = "linux-arm64" if platform == "linux-amd64" else "linux-amd64"
+                with self.assertRaisesRegex(Failure, "qbsp"):
+                    accept.require_elf_machine(program, other)
+
+    def test_the_arm64_loader_is_part_of_the_linux_baseline(self):
+        self.assertIn("ld-linux-aarch64.so.1", closure.LINUX_SYSTEM)
 
 
 class PublicationTests(unittest.TestCase):

@@ -7,7 +7,7 @@
 This never compiles, edits an archive or downloads a toolchain. It reads, for each target,
 the candidate's package record and its native acceptance report, and publishes a target only
 when the two agree with the plan and with the bytes on disk. Linux and Windows are required;
-a macOS candidate that did not pass is left out and named in the notes.
+a candidate (Linux arm64, macOS) that did not pass is left out and named in the notes.
 
 A rerun never replaces anything: an existing tag must point at the planned commit, an existing
 asset must be byte-identical, and a difference stops the job with an explanation.
@@ -22,8 +22,8 @@ import tempfile
 
 from common import ACCEPTANCE_STEPS, SMOKE_ACCEPTANCE_STEPS, validated_tests, HERE, PLATFORMS, REQUIRED_PLATFORMS, Failure, load_json, log, run, sha256_file, write_json
 
-LABELS = {"linux-amd64": "Linux x86-64", "windows-amd64": "Windows x86-64", "macos-amd64": "macOS Intel (x86-64)",
-          "macos-arm64": "macOS Apple silicon (arm64)"}
+LABELS = {"linux-amd64": "Linux x86-64", "windows-amd64": "Windows x86-64", "linux-arm64": "Linux arm64 (aarch64)",
+          "macos-amd64": "macOS Intel (x86-64)", "macos-arm64": "macOS Apple silicon (arm64)"}
 
 
 def find(root, name):
@@ -136,7 +136,7 @@ def notes(plan, accepted, missing, source, run_url):
     lines += [
         "",
         "Each ZIP holds `qbsp`, `vis`, `light`, `bspinfo`, `bsputil` and `maputil` with the Embree, oneTBB and (on Windows) "
-        "Visual C++ runtime libraries they load, the licences, a README and `build-info.json`. No Windows or Linux arm64 "
+        "Visual C++ runtime libraries they load, the licences, a README and `build-info.json`. No Windows arm64 "
         "build exists. A target listed as not published has no supported binary in this release.",
         "",
         "`%s` is the complete corresponding source: the fork at this commit with all submodules, the pinned GoogleTest and "

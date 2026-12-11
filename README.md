@@ -297,11 +297,12 @@ where `<N>` is the number of commits in `main`.
 | --- | --- | --- |
 | Linux x86-64 | `auto-pigeon-ericw-tools-1.<N>-linux-amd64.zip` | required: no release without it |
 | Windows x86-64 | `auto-pigeon-ericw-tools-1.<N>-windows-amd64.zip` | required: no release without it |
+| Linux arm64 (aarch64) | `auto-pigeon-ericw-tools-1.<N>-linux-arm64.zip` | published only when it passed on a native arm64 runner; none yet |
 | macOS Intel | `auto-pigeon-ericw-tools-1.<N>-macos-amd64.zip` | published only when it passed on a native Intel runner |
 | macOS Apple silicon | `auto-pigeon-ericw-tools-1.<N>-macos-arm64.zip` | published only when it passed on a native arm64 runner (since 1.4505) |
 | Source | `auto-pigeon-ericw-tools-1.<N>-source.tar.gz` | the commit with all submodules and the pinned GoogleTest |
 
-There is no Windows or Linux arm64 build. A target missing from a release was not built or did not pass;
+There is no Windows arm64 build. A target missing from a release was not built or did not pass;
 the release notes and `release-manifest.json` say which and why. Each release also carries `SHA256SUMS`.
 
 Each ZIP unpacks to one folder:
@@ -317,7 +318,7 @@ auto-pigeon-ericw-tools-1.<N>-<target>/
 ```
 
 Requirements, measured per build and written into that archive's `README.md` and `build-info.json`:
-Linux needs the glibc and libstdc++ of Ubuntu 22.04 or newer; Windows needs 64-bit Windows 10 or newer and
+Linux (x86-64 and arm64) needs the glibc and libstdc++ of Ubuntu 22.04 or newer; Windows needs 64-bit Windows 10 or newer and
 nothing installed; macOS states its minimum version from the shipped files. Nothing is installed system-wide
 and nothing downloads or updates itself.
 
@@ -397,7 +398,7 @@ manifest, architecture, runtime libraries, entry points, a tiny sealed room thro
 and a deliberately leaking room. Source is archived without a second CI rebuild.
 Only archives that passed those smoke checks are published, by one job, once; a rerun never replaces a
 published file. Linux, Windows and the source archive are required: if one of them failed, was cancelled
-or did not run, nothing is published. The macOS targets are optional and run as their own chain: one that
+or did not run, nothing is published. Linux arm64 and the macOS targets are optional and run as their own chain: one that
 fails or is cancelled, including a job GitHub could not give a runner, does not stop the other targets. It
 is left out of the release and named in the release notes and in `release-manifest.json`. Cancelling the
 workflow publishes nothing. Reports and release notes label smoke coverage explicitly. Full GoogleTest suites,
@@ -420,7 +421,10 @@ python3 ci/auto-pigeon/accept.py --platform linux-amd64 --archive ../dist/auto-p
     --work "../acceptance work" --report ../acceptance.json
 ```
 
-`ci/auto-pigeon/deps.lock.json` pins Embree 4.4.0 and oneTBB 2021.11.0 by URL and SHA-256. The source archive
+`ci/auto-pigeon/deps.lock.json` pins Embree 4.4.0 and oneTBB 2021.11.0 by URL and SHA-256. Where a library has no
+binary package for a target (oneTBB on Apple silicon, both on Linux arm64), `fetch_deps.py` builds it from the pinned
+source commit with the options in that file; on Linux arm64 that needs `git`, `cmake` and a C++ compiler and takes
+several minutes. The same commands build that target on an aarch64 host with `--platform linux-arm64`. The source archive
 of a release rebuilds without Git history; see `AUTO-PIGEON-SOURCE.md` inside it. The compiled program bytes
 are not claimed to be reproducible.
 
