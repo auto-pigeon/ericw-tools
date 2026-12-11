@@ -55,6 +55,8 @@ report unavailable required coverage honestly.
   relocation, all six help entry points, one tiny sealed room through QBSP/VIS/LIGHT
   with solid/air probes, and one deliberately leaking room. Each tool invocation has
   a 60-second deadline and the acceptance job has a 10-minute budget.
+- `native_session.py` is the operator's one native session of a published archive (any target, on its own host), with
+  unchanged-seal and deliberate-open controls for client maps whose results stay on that host. It is not run by CI.
 - The corresponding-source archive is produced with its pinned dependencies and
   hashes. CI does not rebuild it a second time or mark it rebuild-verified.
 - Required and optional targets are separate job chains: Linux and Windows

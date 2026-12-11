@@ -428,6 +428,23 @@ several minutes. The same commands build that target on an aarch64 host with `--
 of a release rebuilds without Git history; see `AUTO-PIGEON-SOURCE.md` inside it. The compiled program bytes
 are not claimed to be reproducible.
 
+### A native session of a published archive (Linux arm64, Windows, macOS)
+
+`ci/auto-pigeon/native_session.py` asks `accept.py`'s eleven questions of an archive somebody downloaded, on the machine that
+will use it, then compiles each client map the operator brings twice: unchanged, which must seal, and with one point
+entity placed outside its bounding box, which must leak. The report keeps a label, a SHA-256 and a verdict per map and none of
+the map; the compiler logs stay under `--out`, on that host. The archive must be this host's own operating system and CPU:
+a QEMU or Rosetta run is refused as it is in `accept.py`.
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing     # the release's own checksums first
+python3 ci/auto-pigeon/native_session.py --archive auto-pigeon-ericw-tools-1.<N>-linux-arm64.zip \
+    --expect-sha256 <the digest you hold> --sha256sums SHA256SUMS --release-manifest release-manifest.json \
+    --out /mnt/scratch/ericw-session --client-map mymap=/path/to/authorized.map --client-path /path/to/wads
+```
+
+Exit status 0 means every row passed; `--out/report.json` says which did not. `--smoke` runs the seven bounded rows only.
+
 ### Witnessing a published release
 
 A native test proves a source commit; `ci/auto-pigeon/witness_release.py` proves what an adopter downloads. It

@@ -11,6 +11,7 @@ from unittest.mock import patch
 import accept
 import build
 import closure
+import native_session
 import publish
 from common import Failure, FOCUSED_TEST, HERE, PLATFORMS, load_json, REPO, REQUIRED_PLATFORMS, SMOKE_ACCEPTANCE_STEPS, sha256_file, validated_tests
 
@@ -319,6 +320,20 @@ class LinuxArm64Tests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in tests.iterdir()), ["libtbb.so.12", "libtbb.so.12.11"])
             self.assertFalse((tests / "libtbb.so.12").is_symlink())
             self.assertEqual((tests / "libtbb.so.12").read_bytes(), b"tbb")
+
+    def test_the_native_session_opens_a_map_only_outside_its_bounds_and_refuses_an_unknown_archive(self):
+        text = (HERE / "fixtures" / "sealed_room.map").read_text()
+        low, high = native_session.map_bounds(text)
+        opened = native_session.with_entity_outside(text)
+        self.assertTrue(opened.startswith(text.rstrip("\n")), "the map itself is not edited")
+        origin = [float(v) for v in re.search(r'"origin" "([^"]+)"', opened[len(text):]).group(1).split()]
+        self.assertTrue(all(o > h for o, h in zip(origin, high)), "the entity is beyond the bounding box: %s %s" % (origin, high))
+        self.assertEqual(opened.count('"classname" "info_null"'), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = pathlib.Path(tmp) / "auto-pigeon-ericw-tools-1.1-linux-arm64.zip"
+            archive.write_bytes(b"not the archive the operator holds")
+            with self.assertRaisesRegex(Failure, "the operator holds"):
+                native_session.records_from_archive(archive, "0" * 64, None, None)
 
     def test_a_program_of_the_other_architecture_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
